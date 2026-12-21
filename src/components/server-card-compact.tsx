@@ -172,10 +172,10 @@ function ServerCardCompactBase({
       onFocus={preloadServerDetail}
       className="group block"
     >
-      <Card className="gap-0 px-4 py-3 shadow-none transition-[border-color,box-shadow] duration-150 hover:border-foreground/25 hover:shadow-xs">
-        {/* 主行：左名称/计费，右 5 列紧凑实时指标（CPU / 内存 / 磁盘 / 下行 / 上行） */}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex min-w-0 items-center gap-2.5 sm:w-44 sm:shrink-0">
+      <Card className="gap-0 px-4 py-3.5 shadow-none transition-[border-color,box-shadow] duration-150 hover:border-foreground/25 hover:shadow-xs sm:px-5">
+        {/* 主行：左名称/计费，右 5 列紧凑实时指标（给下行/上行更宽列比，避免桌面端速率截断） */}
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+          <div className="flex min-w-0 items-center gap-2.5 sm:w-36 sm:shrink-0 md:w-40">
             <span
               className="size-2 shrink-0 rounded-full bg-[var(--status-online-dot)]"
               aria-hidden="true"
@@ -189,9 +189,7 @@ function ServerCardCompactBase({
               </div>
               <div className="mt-0.5 flex items-center gap-1.5 truncate text-[11px] text-muted-foreground tabular-nums">
                 {billingParts.length > 0 ? (
-                  <span className="truncate">
-                    {billingParts.join(' · ')}
-                  </span>
+                  <span className="truncate">{billingParts.join(' · ')}</span>
                 ) : (
                   <>
                     <OsIcon os={server.os} className="size-3 shrink-0" />
@@ -204,7 +202,7 @@ function ServerCardCompactBase({
             </div>
           </div>
 
-          <div className="grid flex-1 grid-cols-5 items-start gap-2 sm:gap-3">
+          <div className="grid flex-1 grid-cols-[1fr_1fr_1fr_1.25fr_1.25fr] items-start gap-2">
             <div className="min-w-0">
               <div className="text-[11px] text-muted-foreground">CPU</div>
               <div className="text-xs font-semibold tabular-nums">
@@ -251,55 +249,75 @@ function ServerCardCompactBase({
           </div>
         </div>
 
-        {/* 次要底行：克制单行信息带（流量 + 运行时长 + 极简文字三网延迟/丢包） */}
+        {/* 次要底行：固定对齐结构，手机端 2×2、桌面端 1×4，消除丢包徽章导致的随机换行 */}
         {hasSubRow && (
-          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border/50 pt-2 text-[11px] text-muted-foreground tabular-nums">
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-              {showTraffic && (
-                <span>
-                  流量{' '}
-                  <span className="text-foreground/85">
-                    {limitBytes
-                      ? `${formatBytes(usedBytes)} / ${formatBytes(limitBytes)}`
-                      : formatBytes(usedBytes)}
-                  </span>
+          <div className="mt-2.5 space-y-1.5 border-t border-border/50 pt-2 text-[11px] text-muted-foreground tabular-nums">
+            {(showTraffic || Boolean(server.boot_time)) && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate">
+                  {showTraffic ? (
+                    <>
+                      流量{' '}
+                      <span className="text-foreground/85">
+                        {limitBytes
+                          ? `${formatBytes(usedBytes)} / ${formatBytes(limitBytes)}`
+                          : formatBytes(usedBytes)}
+                      </span>
+                    </>
+                  ) : (
+                    ''
+                  )}
                 </span>
-              )}
-              {server.boot_time ? (
-                <span>运行 {formatUptime(server.boot_time, now)}</span>
-              ) : null}
-            </div>
+                {server.boot_time ? (
+                  <span className="shrink-0">
+                    运行 {formatUptime(server.boot_time, now)}
+                  </span>
+                ) : null}
+              </div>
+            )}
 
             {carriers.length > 0 && (
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+              <div
+                className={cn(
+                  'grid gap-x-4 gap-y-1',
+                  carriers.length <= 2
+                    ? 'grid-cols-2'
+                    : 'grid-cols-2 sm:grid-cols-4 sm:gap-x-3'
+                )}
+              >
                 {carriers.map((c) => (
-                  <span key={c.key} className="inline-flex items-baseline gap-1">
-                    <span>{c.label}</span>
-                    <span
-                      className={cn(
-                        'font-medium',
-                        c.ping.kind === 'timeout'
-                          ? 'text-[var(--ping-bad)]'
-                          : 'text-foreground/90'
-                      )}
-                    >
-                      {c.ping.kind === 'timeout'
-                        ? '超时'
-                        : `${Math.round(c.ping.value ?? 0)}ms`}
-                    </span>
-                    {c.loss !== null && c.loss > 0 && (
+                  <div
+                    key={c.key}
+                    className="flex items-baseline justify-between gap-1 sm:justify-start sm:gap-1.5"
+                  >
+                    <span className="truncate">{c.label}</span>
+                    <span className="inline-flex shrink-0 items-baseline gap-1">
                       <span
                         className={cn(
-                          'text-[10px] font-medium',
-                          lossLevel(c.loss) === 'bad'
+                          'font-medium',
+                          c.ping.kind === 'timeout'
                             ? 'text-[var(--ping-bad)]'
-                            : 'text-[var(--ping-warn)]'
+                            : 'text-foreground/90'
                         )}
                       >
-                        {c.loss % 1 === 0 ? c.loss : c.loss.toFixed(1)}%
+                        {c.ping.kind === 'timeout'
+                          ? '超时'
+                          : `${Math.round(c.ping.value ?? 0)}ms`}
                       </span>
-                    )}
-                  </span>
+                      {c.loss !== null && c.loss > 0 && (
+                        <span
+                          className={cn(
+                            'text-[10px] font-medium',
+                            lossLevel(c.loss) === 'bad'
+                              ? 'text-[var(--ping-bad)]'
+                              : 'text-[var(--ping-warn)]'
+                          )}
+                        >
+                          {c.loss % 1 === 0 ? c.loss : c.loss.toFixed(1)}%
+                        </span>
+                      )}
+                    </span>
+                  </div>
                 ))}
               </div>
             )}
