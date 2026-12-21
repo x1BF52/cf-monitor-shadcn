@@ -29,10 +29,11 @@ function Progress({
       <ProgressPrimitive.Indicator
         data-slot="progress-indicator"
         className={cn(
-          "bg-primary h-full w-full flex-1 transition-transform duration-300 motion-reduce:transition-none",
+          "bg-primary h-full rounded-full transition-[width] duration-300 motion-reduce:transition-none",
+          clamped > 0 && "min-w-[3px]",
           indicatorClassName
         )}
-        style={{ transform: `translateX(-${100 - clamped}%)` }}
+        style={{ width: `${clamped}%` }}
       />
     </ProgressPrimitive.Root>
   )

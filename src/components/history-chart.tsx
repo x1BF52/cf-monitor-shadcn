@@ -3,7 +3,6 @@ import {
   Area,
   AreaChart,
   CartesianGrid,
-  ReferenceDot,
   XAxis,
   YAxis,
 } from 'recharts'
@@ -30,16 +29,16 @@ const ALL_METRICS: { key: MetricKey; label: string; threeNet?: boolean }[] = [
   { key: 'ram', label: '内存' },
   { key: 'network', label: '网络' },
   { key: 'load', label: '负载' },
-  { key: 'latency', label: '三网延迟', threeNet: true },
+  { key: 'latency', label: '延迟', threeNet: true },
   { key: 'loss', label: '丢包', threeNet: true },
 ]
 
 export const RANGES = [
   { label: '10分', hours: 0.167 },
   { label: '30分', hours: 0.5 },
-  { label: '1小时', hours: 1 },
-  { label: '6小时', hours: 6 },
-  { label: '24小时', hours: 24 },
+  { label: '1时', hours: 1 },
+  { label: '6时', hours: 6 },
+  { label: '24时', hours: 24 },
   { label: '7天', hours: 168 },
 ]
 
@@ -116,6 +115,7 @@ function formatAxis(v: number, suffix = ''): string {
 }
 
 function formatSpeedAxis(v: number): string {
+  if (v === 0) return '0'
   const abs = Math.abs(v)
   if (abs < 1024) return `${Math.round(v)}B/s`
   const units = ['K/s', 'M/s', 'G/s', 'T/s']
@@ -124,7 +124,45 @@ function formatSpeedAxis(v: number): string {
     Math.min(Math.floor(Math.log(abs) / Math.log(1024)) - 1, units.length - 1)
   )
   const value = v / Math.pow(1024, i + 1)
-  return `${value.toFixed(Math.abs(value) < 10 ? 1 : 0)}${units[i] ?? 'K/s'}`
+  const rounded =
+    Math.abs(value) < 10 ? Number(value.toFixed(1)) : Math.round(value)
+  return `${rounded}${units[i] ?? 'K/s'}`
+}
+
+// 按 1024 进制生成整洁网速刻度，消除 488K/s、977K/s 这类十进制换算毛刺
+function buildBinarySpeedTicks(maxBytesPerSec: number): number[] | undefined {
+  if (!Number.isFinite(maxBytesPerSec) || maxBytesPerSec <= 0) return undefined
+  let unit = 1
+  const units = [1, 1024, 1024 ** 2, 1024 ** 3, 1024 ** 4]
+  for (const u of units) {
+    if (maxBytesPerSec >= u) unit = u
+  }
+  const scaled = maxBytesPerSec / unit
+  const niceSteps = [
+    0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1024,
+  ]
+  const rawStep = scaled / 4
+  const step = niceSteps.find((s) => s >= rawStep) ?? Math.ceil(rawStep)
+  const top = Math.ceil(scaled / step) * step
+  const ticks: number[] = []
+  for (let v = 0; v <= top + step * 0.01; v += step) {
+    ticks.push(Math.round(v * unit))
+    if (ticks.length >= 6) break
+  }
+  return ticks.length >= 2 ? ticks : undefined
+}
+
+function singleMetricColor(metric: MetricKey): string {
+  switch (metric) {
+    case 'cpu':
+      return 'var(--network-ct)'
+    case 'ram':
+      return 'var(--network-cm)'
+    case 'load':
+      return 'var(--network-bgp)'
+    default:
+      return 'var(--network-ct)'
+  }
 }
 
 interface ChartRow {
@@ -353,6 +391,7 @@ function HistoryChartBase({
   authorized?: boolean
   showThreeNet?: boolean
 }) {
+  const gradId = React.useId().replace(/:/g, '')
   const metrics = React.useMemo(
     () => (showThreeNet ? ALL_METRICS : ALL_METRICS.filter((m) => !m.threeNet)),
     [showThreeNet]
@@ -431,7 +470,7 @@ function HistoryChartBase({
   const config: ChartConfig = isNetwork
     ? {
         netIn: { label: '下行', color: 'var(--network-ct)' },
-        netOut: { label: '上行', color: 'var(--network-cu)' },
+        netOut: { label: '上行', color: 'var(--network-cm)' },
       }
     : isMulti
       ? Object.fromEntries(
@@ -453,7 +492,7 @@ function HistoryChartBase({
       : {
           [metric]: {
             label: metrics.find((m) => m.key === metric)?.label ?? metric,
-            color: 'var(--chart-1)',
+            color: singleMetricColor(metric),
           },
         }
 
@@ -566,13 +605,30 @@ function HistoryChartBase({
     return stats.peaks.every((p) => new Date(p.t).toDateString() === first)
   }, [stats.peaks])
 
+  const speedTicks = React.useMemo(
+    () =>
+      isNetwork
+        ? buildBinarySpeedTicks(Math.max(stats.netInMax, stats.netOutMax))
+        : undefined,
+    [isNetwork, stats.netInMax, stats.netOutMax]
+  )
+
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <Tabs value={metric} onValueChange={(v) => setMetric(v as MetricKey)}>
-          <TabsList className="h-auto flex-wrap">
+    <div className="space-y-3.5">
+      {/* 单行等宽切换条：手机端均分撑满不折出孤儿行，桌面端左右并排 */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <Tabs
+          value={metric}
+          onValueChange={(v) => setMetric(v as MetricKey)}
+          className="w-full sm:w-auto"
+        >
+          <TabsList className="flex h-8 w-full p-[3px] sm:w-fit">
             {metrics.map((m) => (
-              <TabsTrigger key={m.key} value={m.key}>
+              <TabsTrigger
+                key={m.key}
+                value={m.key}
+                className="flex-1 px-1.5 py-0.5 text-xs sm:flex-none sm:px-2.5"
+              >
                 {m.label}
               </TabsTrigger>
             ))}
@@ -581,10 +637,15 @@ function HistoryChartBase({
         <Tabs
           value={String(hours)}
           onValueChange={(v) => onHoursChange(Number(v))}
+          className="w-full sm:w-auto"
         >
-          <TabsList className="h-auto flex-wrap">
+          <TabsList className="flex h-8 w-full p-[3px] sm:w-fit">
             {ranges.map((r) => (
-              <TabsTrigger key={r.hours} value={String(r.hours)}>
+              <TabsTrigger
+                key={r.hours}
+                value={String(r.hours)}
+                className="flex-1 px-1.5 py-0.5 text-xs sm:flex-none sm:px-2.5"
+              >
                 {r.label}
               </TabsTrigger>
             ))}
@@ -593,7 +654,7 @@ function HistoryChartBase({
       </div>
 
       {/* 历史画布强制不透明纯底，避免壁纸穿透干扰曲线可读性 */}
-      <div className="h-64 w-full rounded-lg bg-card p-2">
+      <div className="h-56 w-full rounded-lg bg-card pt-1.5 sm:h-64">
         {loading ? (
           <Skeleton className="h-full w-full" />
         ) : error ? (
@@ -617,9 +678,69 @@ function HistoryChartBase({
           <ChartContainer config={config} className="aspect-auto h-full w-full">
             <AreaChart
               data={plotData}
-              margin={{ top: 8, right: 12, bottom: 0, left: 0 }}
+              margin={{ top: 8, right: 8, bottom: 0, left: 0 }}
             >
-              <CartesianGrid vertical={false} />
+              <defs>
+                <linearGradient
+                  id={`${gradId}-single`}
+                  x1="0"
+                  y1="0"
+                  x2="0"
+                  y2="1"
+                >
+                  <stop
+                    offset="0%"
+                    stopColor={`var(--color-${metric})`}
+                    stopOpacity={0.2}
+                  />
+                  <stop
+                    offset="100%"
+                    stopColor={`var(--color-${metric})`}
+                    stopOpacity={0.01}
+                  />
+                </linearGradient>
+                <linearGradient
+                  id={`${gradId}-in`}
+                  x1="0"
+                  y1="0"
+                  x2="0"
+                  y2="1"
+                >
+                  <stop
+                    offset="0%"
+                    stopColor="var(--color-netIn)"
+                    stopOpacity={0.18}
+                  />
+                  <stop
+                    offset="100%"
+                    stopColor="var(--color-netIn)"
+                    stopOpacity={0.01}
+                  />
+                </linearGradient>
+                <linearGradient
+                  id={`${gradId}-out`}
+                  x1="0"
+                  y1="0"
+                  x2="0"
+                  y2="1"
+                >
+                  <stop
+                    offset="0%"
+                    stopColor="var(--color-netOut)"
+                    stopOpacity={0.16}
+                  />
+                  <stop
+                    offset="100%"
+                    stopColor="var(--color-netOut)"
+                    stopOpacity={0.01}
+                  />
+                </linearGradient>
+              </defs>
+              <CartesianGrid
+                vertical={false}
+                strokeDasharray="3 3"
+                strokeOpacity={0.45}
+              />
               <XAxis
                 dataKey="t"
                 type="number"
@@ -627,19 +748,26 @@ function HistoryChartBase({
                 tickFormatter={(v: number) => timeLabel(v, hours)}
                 tickLine={false}
                 axisLine={false}
-                minTickGap={40}
+                tickMargin={8}
+                minTickGap={44}
+                padding={{ left: 4, right: 4 }}
+                tick={{ fontSize: 11 }}
               />
               <YAxis
                 tickLine={false}
                 axisLine={false}
-                width={64}
+                width={isNetwork ? 46 : isLatency ? 44 : 36}
                 tickMargin={6}
+                tick={{ fontSize: 11 }}
+                ticks={speedTicks}
                 domain={
-                  isLatency
-                    ? ['auto', 'auto']
-                    : isLoss
-                      ? [0, 'auto']
-                      : undefined
+                  speedTicks
+                    ? [0, speedTicks[speedTicks.length - 1] ?? 'auto']
+                    : isLatency
+                      ? ['auto', 'auto']
+                      : isLoss
+                        ? [0, 'auto']
+                        : undefined
                 }
                 tickFormatter={(v: number) =>
                   isNetwork
@@ -654,7 +782,11 @@ function HistoryChartBase({
                 }
               />
               <ChartTooltip
-                cursor={false}
+                cursor={{
+                  stroke: 'var(--border)',
+                  strokeWidth: 1,
+                  strokeDasharray: '3 3',
+                }}
                 content={
                   <ChartTooltipContent
                     indicator="line"
@@ -676,21 +808,25 @@ function HistoryChartBase({
               {isNetwork ? (
                 <>
                   <Area
-                    type="monotone"
+                    type="linear"
                     dataKey="netIn"
                     stroke="var(--color-netIn)"
-                    fill="var(--color-netIn)"
-                    fillOpacity={0.18}
-                    strokeWidth={2}
+                    fill={`url(#${gradId}-in)`}
+                    strokeWidth={1.75}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    activeDot={{ r: 3.5, strokeWidth: 2, stroke: 'var(--card)' }}
                     isAnimationActive={false}
                   />
                   <Area
-                    type="monotone"
+                    type="linear"
                     dataKey="netOut"
                     stroke="var(--color-netOut)"
-                    fill="var(--color-netOut)"
-                    fillOpacity={0.18}
-                    strokeWidth={2}
+                    fill={`url(#${gradId}-out)`}
+                    strokeWidth={1.75}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    activeDot={{ r: 3.5, strokeWidth: 2, stroke: 'var(--card)' }}
                     isAnimationActive={false}
                   />
                 </>
@@ -699,35 +835,30 @@ function HistoryChartBase({
                   {presentKeys.map((key) => (
                     <Area
                       key={key}
-                      type="monotone"
+                      type="linear"
                       dataKey={key}
                       stroke={`var(--color-${key})`}
                       fill="transparent"
                       fillOpacity={0}
-                      strokeWidth={2}
+                      strokeWidth={1.75}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      activeDot={{ r: 3.5, strokeWidth: 2, stroke: 'var(--card)' }}
                       isAnimationActive={false}
                     />
                   ))}
                 </>
               ) : (
                 <Area
-                  type="monotone"
+                  type="linear"
                   dataKey={metric}
                   stroke={`var(--color-${metric})`}
-                  fill={`var(--color-${metric})`}
-                  fillOpacity={0.2}
-                  strokeWidth={2}
+                  fill={`url(#${gradId}-single)`}
+                  strokeWidth={1.75}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  activeDot={{ r: 3.5, strokeWidth: 2, stroke: 'var(--card)' }}
                   isAnimationActive={false}
-                />
-              )}
-              {!isNetwork && !isMulti && stats.maxPoint && (
-                <ReferenceDot
-                  x={stats.maxPoint.t}
-                  y={stats.maxPoint.v}
-                  r={3.5}
-                  fill="var(--chart-5)"
-                  stroke="var(--background)"
-                  strokeWidth={2}
                 />
               )}
               {(isNetwork || isMulti) && (
@@ -739,15 +870,32 @@ function HistoryChartBase({
       </div>
 
       {!loading && !error && rawData.length > 0 && hasSeries && (
-        <div className="space-y-3 border-t pt-3">
+        <div className="space-y-3 border-t border-border/60 pt-3">
           {isNetwork ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-              <span>双向峰值 Top {stats.peaks.length}</span>
-              <span className="tabular-nums">
-                下行 最大 {formatSpeed(stats.netInMax)} / 均{' '}
-                {formatSpeed(stats.netInAvg)} · 上行 最大{' '}
-                {formatSpeed(stats.netOutMax)} / 均 {formatSpeed(stats.netOutAvg)}
-              </span>
+            <div className="space-y-1.5 text-xs text-muted-foreground">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>双向峰值 Top {stats.peaks.length}</span>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                    <span
+                      className="size-1.5 rounded-full"
+                      style={{ backgroundColor: 'var(--network-ct)' }}
+                      aria-hidden="true"
+                    />
+                    下行 峰 {formatSpeed(stats.netInMax)} / 均{' '}
+                    {formatSpeed(stats.netInAvg)}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                    <span
+                      className="size-1.5 rounded-full"
+                      style={{ backgroundColor: 'var(--network-cm)' }}
+                      aria-hidden="true"
+                    />
+                    上行 峰 {formatSpeed(stats.netOutMax)} / 均{' '}
+                    {formatSpeed(stats.netOutAvg)}
+                  </span>
+                </div>
+              </div>
             </div>
           ) : isMulti ? (
             <div className="space-y-2">
@@ -794,21 +942,21 @@ function HistoryChartBase({
                 return (
                   <div
                     key={`${p.t}-${p.tag ?? ''}-${idx}`}
-                    className="grid grid-cols-[auto_1fr_auto] items-center gap-3 text-xs sm:text-sm"
+                    className="grid grid-cols-[auto_1fr_auto] items-center gap-3 text-xs"
                   >
-                    <span className="w-20 text-muted-foreground tabular-nums sm:w-32">
+                    <span className="w-20 text-muted-foreground tabular-nums sm:w-28">
                       {formatPeakTime(p.t, allPeaksSameDay)}
                     </span>
-                    <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+                    <div className="h-[3px] overflow-hidden rounded-full bg-muted">
                       <div
-                        className="h-full rounded-full bg-primary/70"
+                        className="h-full rounded-full bg-foreground/55"
                         style={{ width: `${ratio}%` }}
                       />
                     </div>
-                    <span className="text-right font-medium tabular-nums">
+                    <span className="text-right font-medium whitespace-nowrap tabular-nums">
                       {fmtPeak(p.v)}
                       {p.tag ? (
-                        <span className="ml-1 text-xs font-normal text-muted-foreground">
+                        <span className="ml-1 text-[11px] font-normal text-muted-foreground">
                           {p.tag}
                         </span>
                       ) : null}

@@ -429,9 +429,9 @@ export function ServerDetail() {
               </div>
 
               {hasDiskIo && (
-                <div className="col-span-2 min-w-0 sm:col-span-4">
+                <div className="col-span-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 border-t border-border/40 pt-2.5 sm:col-span-4">
                   <span className="text-[11px] text-muted-foreground">
-                    磁盘 I/O{' '}
+                    磁盘 I/O
                   </span>
                   <span className="font-medium text-foreground">
                     读 {formatSpeed(server.disk?.read_bps)} · 写{' '}
