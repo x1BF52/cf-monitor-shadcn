@@ -4,8 +4,8 @@ import { Link } from 'react-router-dom'
 
 import { MetricBar } from '@/components/metric-bar'
 import { OsIcon } from '@/components/os-icon'
-import { PING_NET_COLORS, PingSparkline } from '@/components/ping-sparkline'
 import { RingGauge } from '@/components/ring-gauge'
+import { ThreeNetPanel } from '@/components/three-net-panel'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { NeonGradientCard } from '@/components/ui/neon-gradient-card'
@@ -74,6 +74,8 @@ function ServerCardBase({
   remainingValue = 0,
   showTraffic = true,
   showThreeNet = false,
+  pingStyle = 'strip',
+  latencyWindow,
   variant = 'grid',
   cardStyle = 'default',
   netNames = { ct: '电信', cu: '联通', cm: '移动', bd: 'BGP' },
@@ -87,6 +89,8 @@ function ServerCardBase({
   remainingValue?: number
   showTraffic?: boolean
   showThreeNet?: boolean
+  pingStyle?: 'strip' | 'sparkline'
+  latencyWindow?: { points: number; hours: number }
   variant?: 'grid' | 'ring'
   cardStyle?: 'default' | 'shine' | 'neon'
   netNames?: { ct: string; cu: string; cm: string; bd: string }
@@ -108,37 +112,6 @@ function ServerCardBase({
     .split(',')
     .map((t) => t.trim())
     .filter(Boolean)
-
-  const nets = [
-    {
-      key: 'ct' as const,
-      label: netNames.ct,
-      value: server.ping_ct,
-      loss: server.loss_ct,
-    },
-    {
-      key: 'cu' as const,
-      label: netNames.cu,
-      value: server.ping_cu,
-      loss: server.loss_cu,
-    },
-    {
-      key: 'cm' as const,
-      label: netNames.cm,
-      value: server.ping_cm,
-      loss: server.loss_cm,
-    },
-    {
-      key: 'bd' as const,
-      label: netNames.bd,
-      value: server.ping_bd,
-      loss: server.loss_bd,
-    },
-  ]
-  const pingWindow = server.ping || []
-  const hasPingData =
-    pingWindow.length > 1 ||
-    nets.some((n) => typeof n.value === 'number' && Number.isFinite(n.value))
 
   const showBilling = showPrice || showExpire
 
@@ -251,48 +224,13 @@ function ServerCardBase({
           </div>
         )}
 
-        {showThreeNet && hasPingData && (
-          <div className="space-y-2">
-            <div className="grid grid-cols-4 gap-1">
-              {nets.map((n) => (
-                <div
-                  key={n.key}
-                  className="rounded-md bg-[var(--surface-elevated)] px-1 py-1 text-center"
-                >
-                  <div className="flex items-center justify-center gap-1 text-[10px] text-muted-foreground">
-                    <span
-                      className="inline-block size-1.5 shrink-0 rounded-full"
-                      style={{ backgroundColor: PING_NET_COLORS[n.key] }}
-                      aria-hidden="true"
-                    />
-                    <span className="truncate">{n.label}</span>
-                  </div>
-                  <div className="text-xs font-medium tabular-nums">
-                    {typeof n.value === 'number' && Number.isFinite(n.value) ? (
-                      <>
-                        {Math.round(n.value)}
-                        <span className="ml-0.5 text-[10px] font-normal text-muted-foreground">
-                          ms
-                        </span>
-                      </>
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </div>
-                  {typeof n.loss === 'number' && n.loss > 0 && (
-                    <div className="text-[10px] font-medium text-destructive tabular-nums">
-                      {n.loss}%
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-            {pingWindow.length > 1 && (
-              <div className="h-7">
-                <PingSparkline points={pingWindow} />
-              </div>
-            )}
-          </div>
+        {showThreeNet && (
+          <ThreeNetPanel
+            server={server}
+            netNames={netNames}
+            style={pingStyle}
+            latencyWindow={latencyWindow}
+          />
         )}
 
         <Separator />
@@ -440,19 +378,19 @@ export function ServerCardSkeleton({
           ))
         )}
 
-        <div className="space-y-2">
-          <div className="grid grid-cols-4 gap-1">
-            {[0, 1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className="space-y-1.5 rounded-md bg-muted/50 px-1 py-1.5"
-              >
-                <Skeleton className="mx-auto h-2.5 w-6" />
-                <Skeleton className="mx-auto h-3 w-8" />
+        <div className="grid grid-cols-2 gap-1.5">
+          {[0, 1, 2, 3].map((i) => (
+            <div
+              key={i}
+              className="space-y-1.5 rounded-lg bg-muted/50 px-2.5 py-2"
+            >
+              <div className="flex items-center justify-between">
+                <Skeleton className="h-2.5 w-8" />
+                <Skeleton className="h-2.5 w-12" />
               </div>
-            ))}
-          </div>
-          <Skeleton className="h-7 w-full rounded-md" />
+              <Skeleton className="h-3.5 w-full rounded-sm" />
+            </div>
+          ))}
         </div>
 
         <div className="border-t" />

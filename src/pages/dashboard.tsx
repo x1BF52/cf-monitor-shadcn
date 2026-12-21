@@ -511,6 +511,8 @@ export function Dashboard() {
               remainingValue={remainingById[server.id] ?? 0}
               showTraffic={visibility.showTraffic}
               showThreeNet={visibility.showThreeNet}
+              pingStyle={prefs.pingStyle}
+              latencyWindow={config?.latency_window}
               netNames={netNames}
             />
           ))}

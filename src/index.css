@@ -111,6 +111,12 @@
   --network-cm: oklch(0.56 0.16 158);
   --network-bgp: oklch(0.56 0.19 300);
 
+  /* 三网延迟/丢包健康度色阶（<80ms 绿 / <160ms 蓝 / <240ms 或轻丢包 橙 / >=240ms 或重丢包 红） */
+  --ping-good: oklch(0.57 0.16 155);
+  --ping-low: oklch(0.56 0.17 248);
+  --ping-warn: oklch(0.66 0.17 62);
+  --ping-bad: oklch(0.58 0.22 25);
+
   /* 滚动条 */
   --scrollbar-thumb: oklch(0.8 0 0);
   --scrollbar-thumb-hover: oklch(0.64 0 0);
@@ -163,6 +169,12 @@
   --network-cu: oklch(0.76 0.16 48);
   --network-cm: oklch(0.72 0.15 158);
   --network-bgp: oklch(0.72 0.17 300);
+
+  /* 暗色健康度色阶：柔和提亮避免荧光刺眼 */
+  --ping-good: oklch(0.7 0.15 155);
+  --ping-low: oklch(0.7 0.15 248);
+  --ping-warn: oklch(0.76 0.15 66);
+  --ping-bad: oklch(0.68 0.2 24);
 
   /* 暗色下滚动条更易辨认 */
   --scrollbar-thumb: oklch(1 0 0 / 24%);

@@ -2,6 +2,7 @@ export type ThemeMode = 'light' | 'dark' | 'system'
 export type ViewMode = 'grid' | 'table' | 'ring'
 export type CardStyle = 'default' | 'shine' | 'neon'
 export type SurfaceMode = 'solid' | 'soft' | 'glass'
+export type PingStyle = 'strip' | 'sparkline'
 
 export interface Preferences {
   mode: ThemeMode
@@ -9,6 +10,7 @@ export interface Preferences {
   cardStyle: CardStyle
   view: ViewMode
   surface: SurfaceMode
+  pingStyle: PingStyle
 }
 
 export const DEFAULT_PREFS: Preferences = {
@@ -17,6 +19,7 @@ export const DEFAULT_PREFS: Preferences = {
   cardStyle: 'default',
   view: 'grid',
   surface: 'solid',
+  pingStyle: 'strip',
 }
 
 export const STORAGE_KEY = 'cfsm-prefs'
@@ -25,6 +28,7 @@ const VALID_MODES = new Set<string>(['light', 'dark', 'system'])
 const VALID_VIEWS = new Set<string>(['grid', 'table', 'ring'])
 const VALID_CARD_STYLES = new Set<string>(['default', 'shine', 'neon'])
 const VALID_SURFACES = new Set<string>(['solid', 'soft', 'glass'])
+const VALID_PING_STYLES = new Set<string>(['strip', 'sparkline'])
 const VALID_ACCENTS = new Set<string>([
   '',
   'default',
@@ -63,6 +67,10 @@ export function sanitizePreferences(raw: unknown): Preferences {
       typeof input.surface === 'string' && VALID_SURFACES.has(input.surface)
         ? (input.surface as SurfaceMode)
         : DEFAULT_PREFS.surface,
+    pingStyle:
+      typeof input.pingStyle === 'string' && VALID_PING_STYLES.has(input.pingStyle)
+        ? (input.pingStyle as PingStyle)
+        : DEFAULT_PREFS.pingStyle,
   }
 }
 
@@ -119,6 +127,12 @@ export function prefsFromThemeOptions(
     VALID_SURFACES.has(options.surface)
   ) {
     out.surface = options.surface as SurfaceMode
+  }
+  if (
+    typeof options.pingStyle === 'string' &&
+    VALID_PING_STYLES.has(options.pingStyle)
+  ) {
+    out.pingStyle = options.pingStyle as PingStyle
   }
   return out
 }

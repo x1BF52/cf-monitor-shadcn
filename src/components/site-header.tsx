@@ -115,6 +115,8 @@ export function SiteHeader({
           setMode={(m) => setPref('mode', m)}
           surface={prefs.surface}
           setSurface={(s) => setPref('surface', s)}
+          pingStyle={prefs.pingStyle}
+          setPingStyle={(p) => setPref('pingStyle', p)}
         />
       </div>
 
@@ -125,6 +127,8 @@ export function SiteHeader({
           setMode={(m) => setPref('mode', m)}
           surface={prefs.surface}
           setSurface={(s) => setPref('surface', s)}
+          pingStyle={prefs.pingStyle}
+          setPingStyle={(p) => setPref('pingStyle', p)}
         />
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
