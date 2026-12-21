@@ -1,6 +1,6 @@
 import * as React from 'react'
 
-import { fetchConfig } from '@/lib/api'
+import { fetchConfig, fetchServers } from '@/lib/api'
 import {
   DEFAULT_EXCHANGE_RATES,
   getDailyExchangeRates,
@@ -32,6 +32,7 @@ interface AppContextValue {
   retryConfig: () => void
   sysConfig: SysConfig | undefined
   setSysConfig: (next: SysConfig | undefined) => void
+  ensureSysConfig: () => void
   visibility: VisibilityPolicy
   netNames: NetNames
   prefs: Preferences
@@ -59,9 +60,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [configError, setConfigError] = React.useState<string | null>(null)
   const [configRetryTick, setConfigRetryTick] = React.useState(0)
   const [sysConfig, setSysConfig] = React.useState<SysConfig | undefined>()
+  const sysConfigRef = React.useRef<SysConfig | undefined>(undefined)
+  const sysConfigPromiseRef = React.useRef<Promise<void> | null>(null)
   const [prefs, setPrefs] = React.useState<Preferences>(initialPrefs.prefs)
   const [rates, setRates] = React.useState<ExchangeRates>(DEFAULT_EXCHANGE_RATES)
   const hydratedRef = React.useRef(initialPrefs.hasStored)
+
+  const updateSysConfig = React.useCallback((next: SysConfig | undefined) => {
+    sysConfigRef.current = next
+    setSysConfig(next)
+  }, [])
+
+  // 直接访问/刷新详情页时不会挂载 Dashboard，按需拉取一次 sysConfig 保持全局隐藏策略一致
+  const ensureSysConfig = React.useCallback(() => {
+    if (sysConfigRef.current !== undefined || sysConfigPromiseRef.current) return
+    const p = fetchServers()
+      .then((data) => {
+        if (data.sysConfig !== undefined) {
+          sysConfigRef.current = data.sysConfig
+          setSysConfig(data.sysConfig)
+        }
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        sysConfigPromiseRef.current = null
+      })
+    sysConfigPromiseRef.current = p
+  }, [])
 
   const retryConfig = React.useCallback(() => {
     setConfigLoading(true)
@@ -206,7 +231,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       configError,
       retryConfig,
       sysConfig,
-      setSysConfig,
+      setSysConfig: updateSysConfig,
+      ensureSysConfig,
       visibility,
       netNames,
       prefs,
@@ -219,6 +245,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       configError,
       retryConfig,
       sysConfig,
+      updateSysConfig,
+      ensureSysConfig,
       visibility,
       netNames,
       prefs,

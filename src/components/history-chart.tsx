@@ -1,11 +1,5 @@
 import * as React from 'react'
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  XAxis,
-  YAxis,
-} from 'recharts'
+import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -19,6 +13,13 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { NetNames } from '@/hooks/use-app'
+import {
+  buildBinarySpeedTicks,
+  downsampleMultiSeries,
+  formatLossAxis,
+  formatSpeedAxis,
+  insertGapBreaksWithThreshold,
+} from '@/lib/chart-utils'
 import { formatSpeed } from '@/lib/format'
 import type { HistoryPoint } from '@/lib/types'
 
@@ -68,6 +69,19 @@ function netColor(key: NetKey): string {
         : 'var(--network-bgp)'
 }
 
+function singleMetricColor(metric: MetricKey): string {
+  switch (metric) {
+    case 'cpu':
+      return 'var(--network-ct)'
+    case 'ram':
+      return 'var(--network-cm)'
+    case 'load':
+      return 'var(--network-bgp)'
+    default:
+      return 'var(--network-ct)'
+  }
+}
+
 function timeLabel(ts: number, hours: number): string {
   const d = new Date(ts)
   if (hours < 1) {
@@ -97,12 +111,17 @@ function formatPeakTime(ts: number, sameDay: boolean): string {
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
-    second: '2-digit',
   })
 }
 
-const finiteOrNull = (v: unknown): number | null =>
-  typeof v === 'number' && Number.isFinite(v) ? v : null
+const finiteOrNull = (v: unknown): number | null => {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null
+  if (typeof v === 'string' && v.trim() !== '') {
+    const n = Number(v)
+    return Number.isFinite(n) ? n : null
+  }
+  return null
+}
 
 function formatAxis(v: number, suffix = ''): string {
   if (!Number.isFinite(v)) return ''
@@ -112,57 +131,6 @@ function formatAxis(v: number, suffix = ''): string {
   else if (Math.abs(v) < 10) text = String(Number(v.toFixed(1)))
   else text = v.toFixed(0)
   return `${text}${suffix}`
-}
-
-function formatSpeedAxis(v: number): string {
-  if (v === 0) return '0'
-  const abs = Math.abs(v)
-  if (abs < 1024) return `${Math.round(v)}B/s`
-  const units = ['K/s', 'M/s', 'G/s', 'T/s']
-  const i = Math.max(
-    0,
-    Math.min(Math.floor(Math.log(abs) / Math.log(1024)) - 1, units.length - 1)
-  )
-  const value = v / Math.pow(1024, i + 1)
-  const rounded =
-    Math.abs(value) < 10 ? Number(value.toFixed(1)) : Math.round(value)
-  return `${rounded}${units[i] ?? 'K/s'}`
-}
-
-// 按 1024 进制生成整洁网速刻度，消除 488K/s、977K/s 这类十进制换算毛刺
-function buildBinarySpeedTicks(maxBytesPerSec: number): number[] | undefined {
-  if (!Number.isFinite(maxBytesPerSec) || maxBytesPerSec <= 0) return undefined
-  let unit = 1
-  const units = [1, 1024, 1024 ** 2, 1024 ** 3, 1024 ** 4]
-  for (const u of units) {
-    if (maxBytesPerSec >= u) unit = u
-  }
-  const scaled = maxBytesPerSec / unit
-  const niceSteps = [
-    0.25, 0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1024,
-  ]
-  const rawStep = scaled / 4
-  const step = niceSteps.find((s) => s >= rawStep) ?? Math.ceil(rawStep)
-  const top = Math.ceil(scaled / step) * step
-  const ticks: number[] = []
-  for (let v = 0; v <= top + step * 0.01; v += step) {
-    ticks.push(Math.round(v * unit))
-    if (ticks.length >= 6) break
-  }
-  return ticks.length >= 2 ? ticks : undefined
-}
-
-function singleMetricColor(metric: MetricKey): string {
-  switch (metric) {
-    case 'cpu':
-      return 'var(--network-ct)'
-    case 'ram':
-      return 'var(--network-cm)'
-    case 'load':
-      return 'var(--network-bgp)'
-    default:
-      return 'var(--network-ct)'
-  }
 }
 
 interface ChartRow {
@@ -201,35 +169,6 @@ function makeGapRow(t: number): ChartRow {
   }
 }
 
-// 超过 maxPoints 时按桶保留当前指标的最小/最大极值行，同时完整保留 null 断线断点，
-// 确保 7 天长范围既流畅又不会吞掉尖刺或真实断线
-function metricScalar(row: ChartRow, metric: MetricKey): number | null {
-  switch (metric) {
-    case 'cpu':
-      return row.cpu
-    case 'ram':
-      return row.ram
-    case 'load':
-      return row.load
-    case 'network': {
-      if (row.netIn === null && row.netOut === null) return null
-      return Math.max(row.netIn ?? -Infinity, row.netOut ?? -Infinity)
-    }
-    case 'latency': {
-      const vals = [row.ct, row.cu, row.cm, row.bd].filter(
-        (v): v is number => v !== null
-      )
-      return vals.length ? Math.max(...vals) : null
-    }
-    case 'loss': {
-      const vals = [row.lct, row.lcu, row.lcm, row.lbd].filter(
-        (v): v is number => v !== null
-      )
-      return vals.length ? Math.max(...vals) : null
-    }
-  }
-}
-
 function isGapRow(row: ChartRow): boolean {
   return (
     row.cpu === null &&
@@ -246,116 +185,6 @@ function isGapRow(row: ChartRow): boolean {
     row.lcm === null &&
     row.lbd === null
   )
-}
-
-function downsampleRows(
-  rows: ChartRow[],
-  metric: MetricKey,
-  maxPoints = 600
-): ChartRow[] {
-  if (rows.length <= maxPoints) return rows
-
-  // 按 gap 断点分段降采样，避免把断线空档合并进同一桶
-  const segments: ChartRow[][] = []
-  let current: ChartRow[] = []
-  for (const row of rows) {
-    if (isGapRow(row)) {
-      if (current.length > 0) {
-        segments.push(current)
-        current = []
-      }
-      segments.push([row])
-    } else {
-      current.push(row)
-    }
-  }
-  if (current.length > 0) segments.push(current)
-
-  const totalReal = segments.reduce(
-    (acc, seg) => (seg.length === 1 && seg[0] && isGapRow(seg[0]) ? acc : acc + seg.length),
-    0
-  )
-  const out: ChartRow[] = []
-
-  for (const seg of segments) {
-    if (seg.length === 1 && seg[0] && isGapRow(seg[0])) {
-      out.push(seg[0])
-      continue
-    }
-    const budget = Math.max(
-      4,
-      Math.round((seg.length / Math.max(1, totalReal)) * maxPoints)
-    )
-    if (seg.length <= budget) {
-      out.push(...seg)
-      continue
-    }
-    const bucketSize = Math.ceil(seg.length / Math.max(1, Math.floor(budget / 2)))
-    for (let i = 0; i < seg.length; i += bucketSize) {
-      const end = Math.min(i + bucketSize, seg.length)
-      let minIdx = i
-      let maxIdx = i
-      let minVal = Infinity
-      let maxVal = -Infinity
-      for (let j = i; j < end; j += 1) {
-        const row = seg[j]
-        if (!row) continue
-        const v = metricScalar(row, metric)
-        if (v === null) continue
-        if (v < minVal) {
-          minVal = v
-          minIdx = j
-        }
-        if (v > maxVal) {
-          maxVal = v
-          maxIdx = j
-        }
-      }
-      const indices =
-        minVal === Infinity
-          ? [i, end - 1]
-          : minIdx === maxIdx
-            ? [minIdx]
-            : minIdx < maxIdx
-              ? [minIdx, maxIdx]
-              : [maxIdx, minIdx]
-      const uniqueIndices = Array.from(new Set(indices))
-      for (const idx of uniqueIndices) {
-        const row = seg[idx]
-        if (row) out.push(row)
-      }
-    }
-  }
-  return out
-}
-
-// 在异常长的采样空档插入 null 断点，避免图表用直线掩盖断线
-function insertGapBreaks(rows: ChartRow[]): ChartRow[] {
-  if (rows.length < 3) return rows
-  const gaps: number[] = []
-  for (let i = 1; i < rows.length; i += 1) {
-    const prev = rows[i - 1]
-    const curr = rows[i]
-    if (prev && curr && curr.t > prev.t) {
-      gaps.push(curr.t - prev.t)
-    }
-  }
-  if (gaps.length === 0) return rows
-  gaps.sort((a, b) => a - b)
-  const med = gaps[Math.floor(gaps.length / 2)] ?? 0
-  const threshold = Math.max(med * 3.5, 180_000)
-
-  const out: ChartRow[] = []
-  for (let i = 0; i < rows.length; i += 1) {
-    const curr = rows[i]
-    if (!curr) continue
-    const prev = rows[i - 1]
-    if (prev && curr.t - prev.t > threshold) {
-      out.push(makeGapRow(prev.t + 1))
-    }
-    out.push(curr)
-  }
-  return out
 }
 
 interface PeakEntry {
@@ -378,8 +207,10 @@ function HistoryChartBase({
   error,
   onRetry,
   netNames = DEFAULT_NET_NAMES,
-  authorized = true,
+  authorized = false,
   showThreeNet = true,
+  historyFetchedAt,
+  expectedIntervalMs,
 }: {
   history: HistoryPoint[]
   hours: number
@@ -390,6 +221,8 @@ function HistoryChartBase({
   netNames?: NetNames
   authorized?: boolean
   showThreeNet?: boolean
+  historyFetchedAt?: number | null
+  expectedIntervalMs?: number
 }) {
   const gradId = React.useId().replace(/:/g, '')
   const metrics = React.useMemo(
@@ -402,16 +235,21 @@ function HistoryChartBase({
       ? 'cpu'
       : selectedMetric
 
-  // 未登录时服务端不允许查 >24h 历史
+  // 未确认登录授权时，不展示 >24h 档位
   const ranges = authorized ? RANGES : RANGES.filter((r) => r.hours <= 24)
   React.useEffect(() => {
     if (!authorized && hours > 24) onHoursChange(24)
   }, [authorized, hours, onHoursChange])
 
-  // 原始有序数据（用于精确统计，缺测保留 null，不伪装成 0）
+  // 原始去重有序数据（用于精确统计，缺测保留 null，不伪装成 0）
   const rawData = React.useMemo<ChartRow[]>(() => {
-    return [...history]
-      .filter((row) => Number.isFinite(row.timestamp))
+    const byTs = new Map<number, HistoryPoint>()
+    for (const row of history) {
+      if (Number.isFinite(row.timestamp)) {
+        byTs.set(row.timestamp, row)
+      }
+    }
+    return Array.from(byTs.values())
       .sort((a, b) => a.timestamp - b.timestamp)
       .map((row) => {
         const loadRaw = row.load_avg
@@ -443,13 +281,6 @@ function HistoryChartBase({
       })
   }, [history])
 
-  // 先在原始均匀样本上插入断线断点，再按当前指标分段做极值保留降采样
-  const gappedData = React.useMemo(() => insertGapBreaks(rawData), [rawData])
-  const plotData = React.useMemo(
-    () => downsampleRows(gappedData, metric, 600),
-    [gappedData, metric]
-  )
-
   const isNetwork = metric === 'network'
   const isLatency = metric === 'latency'
   const isLoss = metric === 'loss'
@@ -467,10 +298,39 @@ function HistoryChartBase({
     return []
   }, [rawData, isLatency, isLoss])
 
+  const activeSeriesKeys = React.useMemo<(keyof ChartRow)[]>(() => {
+    if (isNetwork) return ['netIn', 'netOut']
+    if (isMulti) return presentKeys
+    return [metric]
+  }, [isNetwork, isMulti, presentKeys, metric])
+
+  // 使用与断线记录完全一致的空档阈值插入断点，再按各可见序列独立保留极值与缺测边界
+  const gappedData = React.useMemo(
+    () => insertGapBreaksWithThreshold(rawData, makeGapRow, expectedIntervalMs),
+    [rawData, expectedIntervalMs]
+  )
+  const plotData = React.useMemo(
+    () => downsampleMultiSeries(gappedData, activeSeriesKeys, isGapRow, 600),
+    [gappedData, activeSeriesKeys]
+  )
+
+  const hasNetIn = React.useMemo(
+    () => rawData.some((d) => d.netIn !== null),
+    [rawData]
+  )
+  const hasNetOut = React.useMemo(
+    () => rawData.some((d) => d.netOut !== null),
+    [rawData]
+  )
+
   const config: ChartConfig = isNetwork
     ? {
-        netIn: { label: '下行', color: 'var(--network-ct)' },
-        netOut: { label: '上行', color: 'var(--network-cm)' },
+        ...(hasNetIn
+          ? { netIn: { label: '下行', color: 'var(--network-ct)' } }
+          : {}),
+        ...(hasNetOut
+          ? { netOut: { label: '上行', color: 'var(--network-cm)' } }
+          : {}),
       }
     : isMulti
       ? Object.fromEntries(
@@ -498,13 +358,11 @@ function HistoryChartBase({
 
   const hasSeries = React.useMemo(() => {
     if (isMulti) return presentKeys.length > 0
-    if (isNetwork) {
-      return rawData.some((d) => d.netIn !== null || d.netOut !== null)
-    }
+    if (isNetwork) return hasNetIn || hasNetOut
     return rawData.some((d) => d[metric] !== null)
-  }, [isMulti, presentKeys.length, isNetwork, rawData, metric])
+  }, [isMulti, presentKeys.length, isNetwork, hasNetIn, hasNetOut, rawData, metric])
 
-  // 单次扫描统计：网络区分上下行，三网按线路分别统计均值与峰值
+  // 单次扫描统计：网络区分上下行并记录有效样本数，缺失方向不伪造 0
   const stats = React.useMemo(() => {
     const peaks: PeakEntry[] = []
     let max = 0
@@ -517,6 +375,7 @@ function HistoryChartBase({
     let netOutMax = 0
     let netOutSum = 0
     let netOutCount = 0
+    let lossMax = 0
 
     const lineStats: Record<NetKey, { sum: number; count: number; max: number }> = {
       ct: { sum: 0, count: 0, max: 0 },
@@ -555,6 +414,7 @@ function HistoryChartBase({
             if (st.count === 0 || v > st.max) st.max = v
             st.sum += v
             st.count += 1
+            if (metric === 'loss' && v > lossMax) lossMax = v
             pushTopN(peaks, { t: row.t, v, tag: netNames[net] })
           }
         }
@@ -579,11 +439,13 @@ function HistoryChartBase({
       peakMax,
       max,
       avg: count > 0 ? sum / count : 0,
-      maxPoint: peaks[0],
+      netInCount,
       netInMax,
       netInAvg: netInCount > 0 ? netInSum / netInCount : 0,
+      netOutCount,
       netOutMax,
       netOutAvg: netOutCount > 0 ? netOutSum / netOutCount : 0,
+      lossMax,
       perLine,
     }
   }, [rawData, metric, netNames])
@@ -613,38 +475,67 @@ function HistoryChartBase({
     [isNetwork, stats.netInMax, stats.netOutMax]
   )
 
+  // 锁定横轴为当前选中时间窗口，避免节点离线数小时后把末尾空白拉平吞掉
+  const xDomain = React.useMemo<[number | 'dataMin', number | 'dataMax']>(() => {
+    if (historyFetchedAt && Number.isFinite(historyFetchedAt)) {
+      const windowStart = historyFetchedAt - hours * 3_600_000
+      const firstT = rawData[0]?.t
+      const lastT = rawData[rawData.length - 1]?.t
+      const minT =
+        firstT !== undefined ? Math.min(windowStart, firstT) : windowStart
+      const maxT =
+        lastT !== undefined ? Math.max(historyFetchedAt, lastT) : historyFetchedAt
+      return [minT, maxT]
+    }
+    return ['dataMin', 'dataMax']
+  }, [historyFetchedAt, hours, rawData])
+
+  const showStaticDot = rawData.length <= 2
+  const allZeroLoss = isLoss && stats.lossMax === 0
+
   return (
     <div className="space-y-3.5">
-      {/* 单行等宽切换条：手机端均分撑满不折出孤儿行，桌面端左右并排 */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+      {/* 移动端使用固定列等分防止 360px 挤压；md 起再左右并排，消除 640px 溢出 */}
+      <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
         <Tabs
           value={metric}
           onValueChange={(v) => setMetric(v as MetricKey)}
-          className="w-full sm:w-auto"
+          className="w-full md:w-auto"
         >
-          <TabsList className="flex h-8 w-full p-[3px] sm:w-fit">
+          <TabsList
+            className="grid h-9 w-full p-[3px] md:inline-flex md:w-fit"
+            style={{
+              gridTemplateColumns: `repeat(${metrics.length}, minmax(0, 1fr))`,
+            }}
+          >
             {metrics.map((m) => (
               <TabsTrigger
                 key={m.key}
                 value={m.key}
-                className="flex-1 px-1.5 py-0.5 text-xs sm:flex-none sm:px-2.5"
+                className="min-w-0 px-1 py-1 text-xs md:flex-none md:px-2.5"
               >
                 {m.label}
               </TabsTrigger>
             ))}
           </TabsList>
         </Tabs>
+
         <Tabs
           value={String(hours)}
           onValueChange={(v) => onHoursChange(Number(v))}
-          className="w-full sm:w-auto"
+          className="w-full md:w-auto"
         >
-          <TabsList className="flex h-8 w-full p-[3px] sm:w-fit">
+          <TabsList
+            className="grid h-9 w-full p-[3px] md:inline-flex md:w-fit"
+            style={{
+              gridTemplateColumns: `repeat(${ranges.length}, minmax(0, 1fr))`,
+            }}
+          >
             {ranges.map((r) => (
               <TabsTrigger
                 key={r.hours}
                 value={String(r.hours)}
-                className="flex-1 px-1.5 py-0.5 text-xs sm:flex-none sm:px-2.5"
+                className="min-w-0 px-1 py-1 text-xs md:flex-none md:px-2.5"
               >
                 {r.label}
               </TabsTrigger>
@@ -744,9 +635,10 @@ function HistoryChartBase({
               <XAxis
                 dataKey="t"
                 type="number"
-                domain={['dataMin', 'dataMax']}
+                domain={xDomain}
                 tickFormatter={(v: number) => timeLabel(v, hours)}
                 tickLine={false}
+                tickSize={0}
                 axisLine={false}
                 tickMargin={8}
                 minTickGap={44}
@@ -755,8 +647,9 @@ function HistoryChartBase({
               />
               <YAxis
                 tickLine={false}
+                tickSize={0}
                 axisLine={false}
-                width={isNetwork ? 46 : isLatency ? 44 : 36}
+                width={isNetwork ? 52 : isLatency ? 48 : 40}
                 tickMargin={6}
                 tick={{ fontSize: 11 }}
                 ticks={speedTicks}
@@ -766,7 +659,7 @@ function HistoryChartBase({
                     : isLatency
                       ? ['auto', 'auto']
                       : isLoss
-                        ? [0, 'auto']
+                        ? [0, stats.lossMax > 0 ? 'auto' : 1]
                         : undefined
                 }
                 tickFormatter={(v: number) =>
@@ -775,7 +668,7 @@ function HistoryChartBase({
                     : isLatency
                       ? `${Math.round(v)}ms`
                       : isLoss
-                        ? `${Math.round(v)}%`
+                        ? formatLossAxis(v, stats.lossMax)
                         : metric === 'cpu' || metric === 'ram'
                           ? formatAxis(v, '%')
                           : formatAxis(v)
@@ -807,28 +700,34 @@ function HistoryChartBase({
               />
               {isNetwork ? (
                 <>
-                  <Area
-                    type="linear"
-                    dataKey="netIn"
-                    stroke="var(--color-netIn)"
-                    fill={`url(#${gradId}-in)`}
-                    strokeWidth={1.75}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    activeDot={{ r: 3.5, strokeWidth: 2, stroke: 'var(--card)' }}
-                    isAnimationActive={false}
-                  />
-                  <Area
-                    type="linear"
-                    dataKey="netOut"
-                    stroke="var(--color-netOut)"
-                    fill={`url(#${gradId}-out)`}
-                    strokeWidth={1.75}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    activeDot={{ r: 3.5, strokeWidth: 2, stroke: 'var(--card)' }}
-                    isAnimationActive={false}
-                  />
+                  {hasNetIn && (
+                    <Area
+                      type="linear"
+                      dataKey="netIn"
+                      stroke="var(--color-netIn)"
+                      fill={`url(#${gradId}-in)`}
+                      strokeWidth={1.75}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      dot={showStaticDot ? { r: 2.5 } : false}
+                      activeDot={{ r: 3.5, strokeWidth: 2, stroke: 'var(--card)' }}
+                      isAnimationActive={false}
+                    />
+                  )}
+                  {hasNetOut && (
+                    <Area
+                      type="linear"
+                      dataKey="netOut"
+                      stroke="var(--color-netOut)"
+                      fill={`url(#${gradId}-out)`}
+                      strokeWidth={1.75}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      dot={showStaticDot ? { r: 2.5 } : false}
+                      activeDot={{ r: 3.5, strokeWidth: 2, stroke: 'var(--card)' }}
+                      isAnimationActive={false}
+                    />
+                  )}
                 </>
               ) : isMulti ? (
                 <>
@@ -843,6 +742,7 @@ function HistoryChartBase({
                       strokeWidth={1.75}
                       strokeLinecap="round"
                       strokeLinejoin="round"
+                      dot={showStaticDot ? { r: 2.5 } : false}
                       activeDot={{ r: 3.5, strokeWidth: 2, stroke: 'var(--card)' }}
                       isAnimationActive={false}
                     />
@@ -857,6 +757,7 @@ function HistoryChartBase({
                   strokeWidth={1.75}
                   strokeLinecap="round"
                   strokeLinejoin="round"
+                  dot={showStaticDot ? { r: 2.5 } : false}
                   activeDot={{ r: 3.5, strokeWidth: 2, stroke: 'var(--card)' }}
                   isAnimationActive={false}
                 />
@@ -872,33 +773,35 @@ function HistoryChartBase({
       {!loading && !error && rawData.length > 0 && hasSeries && (
         <div className="space-y-3 border-t border-border/60 pt-3">
           {isNetwork ? (
-            <div className="space-y-1.5 text-xs text-muted-foreground">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span>双向峰值 Top {stats.peaks.length}</span>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
-                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                    <span
-                      className="size-1.5 rounded-full"
-                      style={{ backgroundColor: 'var(--network-ct)' }}
-                      aria-hidden="true"
-                    />
-                    下行 峰 {formatSpeed(stats.netInMax)} / 均{' '}
-                    {formatSpeed(stats.netInAvg)}
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                    <span
-                      className="size-1.5 rounded-full"
-                      style={{ backgroundColor: 'var(--network-cm)' }}
-                      aria-hidden="true"
-                    />
-                    上行 峰 {formatSpeed(stats.netOutMax)} / 均{' '}
-                    {formatSpeed(stats.netOutAvg)}
-                  </span>
-                </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+              <span>最高采样 Top {stats.peaks.length}</span>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
+                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <span
+                    className="size-1.5 rounded-full"
+                    style={{ backgroundColor: 'var(--network-ct)' }}
+                    aria-hidden="true"
+                  />
+                  下行{' '}
+                  {stats.netInCount > 0
+                    ? `峰 ${formatSpeed(stats.netInMax)} / 均 ${formatSpeed(stats.netInAvg)}`
+                    : '—'}
+                </span>
+                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <span
+                    className="size-1.5 rounded-full"
+                    style={{ backgroundColor: 'var(--network-cm)' }}
+                    aria-hidden="true"
+                  />
+                  上行{' '}
+                  {stats.netOutCount > 0
+                    ? `峰 ${formatSpeed(stats.netOutMax)} / 均 ${formatSpeed(stats.netOutAvg)}`
+                    : '—'}
+                </span>
               </div>
             </div>
           ) : isMulti ? (
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {stats.perLine.map((line) => (
                   <div
@@ -907,44 +810,61 @@ function HistoryChartBase({
                   >
                     <div className="flex items-center gap-1.5 text-muted-foreground">
                       <span
-                        className="inline-block size-2 rounded-full"
+                        className="inline-block size-2 shrink-0 rounded-full"
                         style={{ backgroundColor: line.color }}
                         aria-hidden="true"
                       />
-                      <span>{line.label}</span>
+                      <span className="truncate">{line.label}</span>
                     </div>
-                    <div className="mt-0.5 font-medium tabular-nums">
-                      均 {fmtPeak(line.avg)} · 峰 {fmtPeak(line.max)}
+                    <div className="mt-1 space-y-0.5 text-[11px] font-medium tabular-nums">
+                      <div className="flex justify-between gap-2">
+                        <span className="font-normal text-muted-foreground">
+                          平均
+                        </span>
+                        <span>{fmtPeak(line.avg)}</span>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <span className="font-normal text-muted-foreground">
+                          峰值
+                        </span>
+                        <span>{fmtPeak(line.max)}</span>
+                      </div>
                     </div>
                   </div>
                 ))}
               </div>
-              <div className="text-xs text-muted-foreground">
-                全线路峰值 Top {stats.peaks.length}
-              </div>
+              {allZeroLoss ? (
+                <div className="text-xs text-muted-foreground">
+                  当前时间范围内未检测到丢包
+                </div>
+              ) : (
+                <div className="text-xs text-muted-foreground">
+                  全线路最高采样 Top {stats.peaks.length}
+                </div>
+              )}
             </div>
           ) : (
             <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>峰值 Top {stats.peaks.length}</span>
+              <span>最高采样 Top {stats.peaks.length}</span>
               <span className="tabular-nums">
                 最大 {fmtPeak(stats.max)} · 平均 {fmtPeak(stats.avg)}
               </span>
             </div>
           )}
 
-          {stats.peaks.length > 0 && (
+          {!allZeroLoss && stats.peaks.length > 0 && (
             <div className="space-y-1.5">
               {stats.peaks.map((p, idx) => {
                 const ratio =
                   stats.peakMax > 0
-                    ? Math.max(4, Math.min(100, (p.v / stats.peakMax) * 100))
+                    ? Math.min(100, Math.max(0, (p.v / stats.peakMax) * 100))
                     : 0
                 return (
                   <div
                     key={`${p.t}-${p.tag ?? ''}-${idx}`}
                     className="grid grid-cols-[auto_1fr_auto] items-center gap-3 text-xs"
                   >
-                    <span className="w-20 text-muted-foreground tabular-nums sm:w-28">
+                    <span className="w-24 text-muted-foreground tabular-nums sm:w-28">
                       {formatPeakTime(p.t, allPeaksSameDay)}
                     </span>
                     <div className="h-[3px] overflow-hidden rounded-full bg-muted">

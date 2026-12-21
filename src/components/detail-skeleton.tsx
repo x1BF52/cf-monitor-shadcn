@@ -25,10 +25,10 @@ export function DetailSkeleton() {
       </div>
 
       <div className="space-y-4">
-        {/* 实时概览卡骨架 */}
+        {/* 实时资源与总容量卡骨架 */}
         <Card className="gap-0 py-4 shadow-none">
-          <CardContent className="space-y-3.5 px-4 sm:px-5">
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <CardContent className="px-4 sm:px-5">
+            <div className="grid grid-cols-2 gap-x-4 gap-y-3.5 sm:grid-cols-4 sm:gap-x-6">
               {Array.from({ length: 4 }).map((_, i) => (
                 <div key={i} className="space-y-1.5">
                   <div className="flex justify-between">
@@ -40,46 +40,16 @@ export function DetailSkeleton() {
                 </div>
               ))}
             </div>
-            <div className="grid grid-cols-2 gap-4 border-t border-border/60 pt-3 sm:grid-cols-4">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <div key={i} className="space-y-1">
-                  <Skeleton className="h-2.5 w-14" />
-                  <Skeleton className="h-3.5 w-24" />
-                </div>
-              ))}
-            </div>
           </CardContent>
         </Card>
 
-        {/* 历史指标骨架 */}
-        <Card className="shadow-none">
-          <CardHeader className="pb-0">
-            <Skeleton className="h-4 w-16" />
-          </CardHeader>
-          <CardContent>
-            <div className="mb-4 flex flex-wrap justify-between gap-2">
-              <div className="flex gap-1.5">
-                {[0, 1, 2, 3].map((i) => (
-                  <Skeleton key={i} className="h-8 w-12 rounded-md" />
-                ))}
-              </div>
-              <div className="flex gap-1.5">
-                {[0, 1, 2, 3].map((i) => (
-                  <Skeleton key={i} className="h-8 w-12 rounded-md" />
-                ))}
-              </div>
-            </div>
-            <Skeleton className="h-60 w-full rounded-lg" />
-          </CardContent>
-        </Card>
-
-        {/* 系统与计费双栏骨架 */}
+        {/* 系统与硬件 + 运行与网络双栏骨架 */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {Array.from({ length: 2 }).map((_, idx) => (
             <Card key={idx} className="gap-0 py-4 shadow-none">
               <CardContent className="space-y-2.5 px-4 sm:px-5">
-                <Skeleton className="h-3.5 w-20" />
-                {Array.from({ length: 5 }).map((__, row) => (
+                <Skeleton className="h-4 w-24" />
+                {Array.from({ length: 6 }).map((__, row) => (
                   <div key={row} className="flex justify-between py-1">
                     <Skeleton className="h-3 w-14" />
                     <Skeleton className="h-3 w-36" />
@@ -89,6 +59,20 @@ export function DetailSkeleton() {
             </Card>
           ))}
         </div>
+
+        {/* 历史指标骨架 */}
+        <Card className="shadow-none">
+          <CardHeader className="px-4 pb-0 sm:px-5">
+            <Skeleton className="h-4 w-16" />
+          </CardHeader>
+          <CardContent className="px-4 sm:px-5">
+            <div className="mb-4 flex flex-col gap-2 md:flex-row md:justify-between">
+              <Skeleton className="h-9 w-full rounded-lg md:w-72" />
+              <Skeleton className="h-9 w-full rounded-lg md:w-64" />
+            </div>
+            <Skeleton className="h-56 w-full rounded-lg sm:h-64" />
+          </CardContent>
+        </Card>
       </div>
     </div>
   )

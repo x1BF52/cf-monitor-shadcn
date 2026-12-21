@@ -21,6 +21,7 @@ import {
   formatTrafficPercent,
   formatUptime,
   trafficLimitBytes,
+  trafficPercentRaw,
   trafficUsedBytes,
   usedPercent,
 } from '@/lib/format'
@@ -108,7 +109,7 @@ const ServerTableRow = React.memo(function ServerTableRow({
   const disk = usedPercent(server.disk_used, server.disk_total)
   const limit = trafficLimitBytes(server.traffic_limit)
   const used = trafficUsedBytes(server)
-  const trafficPct = limit ? Math.min(100, (used / limit) * 100) : 0
+  const trafficPct = trafficPercentRaw(used, limit)
   const expiry = formatExpiry(server.expire_date, now)
 
   const handleRowClick = (e: React.MouseEvent<HTMLTableRowElement>) => {

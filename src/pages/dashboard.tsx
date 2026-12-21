@@ -102,14 +102,18 @@ export function Dashboard() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [query, setQuery])
 
+  // 暂停连接时冻结快照基准时间，避免 5 分钟后将在线服务器误判为全站离线
+  const statusClock =
+    connection === 'paused' && lastSyncAt ? lastSyncAt : now
+
   // 统一基于分层时钟计算在线状态，避免 React.memo 卡片状态滞后
   const onlineMap = React.useMemo(() => {
     const map = new Map<string, boolean>()
     for (const s of servers) {
-      map.set(s.id, isOnline(s, now))
+      map.set(s.id, isOnline(s, statusClock))
     }
     return map
-  }, [servers, now])
+  }, [servers, statusClock])
 
   const sorted = React.useMemo(
     () => sortServers(servers, sortBy, sortDir, onlineMap, rates),
@@ -234,7 +238,7 @@ export function Dashboard() {
   }
 
   const headerSubtitle = (
-    <span className="inline-flex items-center gap-1.5" aria-live="polite">
+    <span className="inline-flex items-center gap-1.5">
       <span
         className={
           connection === 'connected'
@@ -245,13 +249,13 @@ export function Dashboard() {
         }
         aria-hidden="true"
       />
-      <span>
+      <span aria-live="polite">
         {connection === 'connected'
           ? '实时连接'
           : connection === 'connecting'
             ? '连接中'
             : connection === 'paused'
-              ? '已暂停'
+              ? '快照已暂停'
               : '已断开'}
       </span>
       {lastSyncAt ? <span>· {timeAgo(lastSyncAt, now)}</span> : null}
@@ -326,7 +330,7 @@ export function Dashboard() {
         !announcementClosed && (
           <div className="surface-card mt-3 flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-sm sm:mt-4 sm:px-4 sm:py-3">
             <Megaphone className="mt-0.5 size-4 shrink-0 text-primary" />
-            <div className="flex-1 whitespace-pre-wrap">
+            <div className="min-w-0 flex-1 break-words whitespace-pre-wrap">
               {config.theme_options.announcement}
             </div>
             <Button
@@ -488,7 +492,7 @@ export function Dashboard() {
           />
         </div>
       ) : view === 'compact' ? (
-        <div className="mt-4 grid grid-cols-1 gap-2.5 sm:gap-3 lg:grid-cols-2">
+        <div className="mt-4 grid grid-cols-1 gap-2.5 sm:gap-3 xl:grid-cols-2">
           {filtered.map((server) => (
             <ServerCardCompact
               key={server.id}

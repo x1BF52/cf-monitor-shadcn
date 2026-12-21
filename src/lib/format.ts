@@ -35,6 +35,8 @@ export function formatMB(mb?: number | string, decimals = 1): string {
   return formatBytes(n * 1024 * 1024, decimals)
 }
 
+const COMPACT_SPEED_UNITS = ['B/s', 'K/s', 'M/s', 'G/s', 'T/s'] as const
+
 export function formatSpeed(bytesPerSec?: number | string): string {
   const n = toFiniteNumber(bytesPerSec)
   if (n === null) return '-'
@@ -47,6 +49,40 @@ export function formatSpeed(bytesPerSec?: number | string): string {
     return `${n < 1 ? Number(n.toFixed(1)) : Math.round(n)} ${unit}`
   }
   return `${value.toFixed(1)} ${unit}`
+}
+
+// 紧凑速率格式（用于极简横条和移动端概览卡，避免省略号截断丢失单位）
+export function formatSpeedCompact(bytesPerSec?: number | string): string {
+  const n = toFiniteNumber(bytesPerSec)
+  if (n === null) return '-'
+  if (n <= 0) return '0B/s'
+  const rawIdx = Math.floor(Math.log(Math.max(n, 1)) / Math.log(1024))
+  const i = Math.max(0, Math.min(rawIdx, COMPACT_SPEED_UNITS.length - 1))
+  const unit = COMPACT_SPEED_UNITS[i] ?? 'B/s'
+  const value = n / Math.pow(1024, i)
+  if (i === 0) return `${Math.round(n)}${unit}`
+  if (value >= 100) return `${Math.round(value)}${unit}`
+  return `${Number(value.toFixed(1))}${unit}`
+}
+
+export type UsageTone = 'normal' | 'warning' | 'destructive'
+
+// 全站统一资源告警阈值（75% 警告 / 90% 危险），保证四视图与详情页语义完全一致
+export function getUsageTone(percent: number): UsageTone {
+  if (!Number.isFinite(percent)) return 'normal'
+  if (percent >= 90) return 'destructive'
+  if (percent >= 75) return 'warning'
+  return 'normal'
+}
+
+export function getUsageBarClass(
+  percent: number,
+  normalClass = 'bg-[var(--status-online-dot)]'
+): string {
+  const tone = getUsageTone(percent)
+  if (tone === 'destructive') return 'bg-destructive'
+  if (tone === 'warning') return 'bg-warning'
+  return normalClass
 }
 
 export function usedPercent(
@@ -212,6 +248,16 @@ export function trafficUsedBytes(server: {
     default:
       return rx + tx
   }
+}
+
+export function trafficPercentRaw(
+  usedBytes: number,
+  limitBytes: number | null
+): number {
+  if (!limitBytes || limitBytes <= 0 || !Number.isFinite(usedBytes) || usedBytes <= 0) {
+    return 0
+  }
+  return (usedBytes / limitBytes) * 100
 }
 
 export function formatTrafficPercent(percent: number): string {

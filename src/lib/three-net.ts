@@ -236,6 +236,71 @@ export function buildCarrierBuckets(
   return buckets
 }
 
+export interface LiveCarrierSummary {
+  key: CarrierKey
+  label: string
+  ping: PingScalarState
+  loss: number | null
+}
+
+// 轻量实时线路解析：compact 卡片与详情页仅展示当前延迟/丢包，无需分配历史分桶数组
+export function buildLiveCarriers(
+  server: Server,
+  netNames: { ct: string; cu: string; cm: string; bd: string }
+): LiveCarrierSummary[] {
+  const specs: {
+    key: CarrierKey
+    label: string
+    hasPingKey: boolean
+    pingRaw: unknown
+    lossRaw: unknown
+  }[] = [
+    {
+      key: 'ct',
+      label: netNames.ct,
+      hasPingKey: 'ping_ct' in server,
+      pingRaw: server.ping_ct,
+      lossRaw: server.loss_ct,
+    },
+    {
+      key: 'cu',
+      label: netNames.cu,
+      hasPingKey: 'ping_cu' in server,
+      pingRaw: server.ping_cu,
+      lossRaw: server.loss_cu,
+    },
+    {
+      key: 'cm',
+      label: netNames.cm,
+      hasPingKey: 'ping_cm' in server,
+      pingRaw: server.ping_cm,
+      lossRaw: server.loss_cm,
+    },
+    {
+      key: 'bd',
+      label: netNames.bd,
+      hasPingKey: 'ping_bd' in server,
+      pingRaw: server.ping_bd,
+      lossRaw: server.loss_bd,
+    },
+  ]
+
+  const out: LiveCarrierSummary[] = []
+  for (const spec of specs) {
+    const ping = parsePingScalar(spec.pingRaw, spec.hasPingKey)
+    if (ping.kind === 'disabled') continue
+    if (ping.kind !== 'ok' && ping.kind !== 'timeout') continue
+    const loss = parseLossScalar(spec.lossRaw)
+    out.push({
+      key: spec.key,
+      label: spec.label,
+      ping,
+      loss,
+    })
+  }
+  return out
+}
+
 export function buildServerCarriers(
   server: Server,
   netNames: { ct: string; cu: string; cm: string; bd: string },

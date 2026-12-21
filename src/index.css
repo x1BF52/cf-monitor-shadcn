@@ -94,7 +94,7 @@
   --surface-card: var(--card);
   --surface-elevated: oklch(0.975 0 0);
   --surface-blur: 0px;
-  --wallpaper-scrim: oklch(1 0 0 / 10%);
+  --wallpaper-scrim: oklch(1 0 0 / 32%);
 
   /* 状态语义色（WCAG AA 对比度） */
   --status-online: oklch(0.955 0.045 155);
@@ -116,6 +116,10 @@
   --ping-low: oklch(0.65 0.12 242);
   --ping-warn: oklch(0.7 0.14 68);
   --ping-bad: oklch(0.62 0.18 24);
+  /* 小字号文字专用高对比度语义色（满足浅底 WCAG AA 可读性） */
+  --ping-good-foreground: oklch(0.42 0.13 158);
+  --ping-warn-foreground: oklch(0.48 0.13 66);
+  --ping-bad-foreground: oklch(0.5 0.19 24);
 
   /* 滚动条 */
   --scrollbar-thumb: oklch(0.8 0 0);
@@ -175,6 +179,9 @@
   --ping-low: oklch(0.68 0.12 242);
   --ping-warn: oklch(0.74 0.13 72);
   --ping-bad: oklch(0.65 0.17 24);
+  --ping-good-foreground: oklch(0.76 0.12 158);
+  --ping-warn-foreground: oklch(0.82 0.13 74);
+  --ping-bad-foreground: oklch(0.74 0.16 24);
 
   /* 暗色下滚动条更易辨认 */
   --scrollbar-thumb: oklch(1 0 0 / 24%);

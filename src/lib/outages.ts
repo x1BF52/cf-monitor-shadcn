@@ -18,12 +18,12 @@ export interface ComputeOutagesOptions {
   expectedIntervalMs?: number
 }
 
-function medianGap(timestamps: number[]): number {
-  if (timestamps.length < 2) return 0
+export function medianGap(sortedTimestamps: number[]): number {
+  if (sortedTimestamps.length < 2) return 0
   const gaps: number[] = []
-  for (let i = 1; i < timestamps.length; i += 1) {
-    const prev = timestamps[i - 1]
-    const curr = timestamps[i]
+  for (let i = 1; i < sortedTimestamps.length; i += 1) {
+    const prev = sortedTimestamps[i - 1]
+    const curr = sortedTimestamps[i]
     if (prev !== undefined && curr !== undefined && curr > prev) {
       gaps.push(curr - prev)
     }
@@ -37,6 +37,19 @@ function medianGap(timestamps: number[]): number {
   const left = gaps[mid - 1] ?? 0
   const right = gaps[mid] ?? 0
   return (left + right) / 2
+}
+
+// 统一的异常空档阈值：供历史折线图断点与断线记录分析共享，确保图文结论完全一致
+export function computeGapThreshold(
+  sortedTimestamps: number[],
+  expectedIntervalMs?: number
+): number {
+  const gap = medianGap(sortedTimestamps)
+  const baseInterval =
+    expectedIntervalMs && expectedIntervalMs > 0
+      ? Math.min(gap || expectedIntervalMs, expectedIntervalMs * 2)
+      : gap
+  return Math.max(baseInterval * 3, 180_000)
 }
 
 // 按历史采样的空档估算断线/上报中断。
@@ -65,13 +78,7 @@ export function analyzeOutages(
   }
 
   pts.sort((a, b) => a - b)
-
-  const gap = medianGap(pts)
-  const baseInterval =
-    options.expectedIntervalMs && options.expectedIntervalMs > 0
-      ? Math.min(gap || options.expectedIntervalMs, options.expectedIntervalMs * 2)
-      : gap
-  const threshold = Math.max(baseInterval * 3, 180_000)
+  const threshold = computeGapThreshold(pts, options.expectedIntervalMs)
 
   const out: Outage[] = []
   const firstTs = pts[0] ?? since

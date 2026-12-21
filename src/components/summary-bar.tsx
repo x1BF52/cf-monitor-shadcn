@@ -7,10 +7,10 @@ import { Skeleton } from '@/components/ui/skeleton'
 import type { StatusFilter } from '@/hooks/use-server-filters'
 import type { ConnectionState } from '@/hooks/use-servers'
 import { formatCNY } from '@/lib/finance'
-import { formatBytes, formatSpeed } from '@/lib/format'
+import { formatBytes, formatSpeed, formatSpeedCompact } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-// 哪吒风格 4 格可点击概览卡（服务器总数 / 在线 / 离线 / 网络与流量）
+// 哪吒风格 4 格概览卡（前 3 格为状态筛选按钮，第 4 格为全站网络展示卡）
 export function SummaryBar({
   total,
   online,
@@ -72,6 +72,7 @@ export function SummaryBar({
         <Card
           role="button"
           tabIndex={0}
+          aria-pressed={status === 'all'}
           onClick={() => onStatusChange?.('all')}
           onKeyDown={(e) => {
             if (e.key === 'Enter' || e.key === ' ') {
@@ -80,19 +81,19 @@ export function SummaryBar({
             }
           }}
           className={cn(
-            'cursor-pointer gap-0 py-3 shadow-none transition-[border-color,box-shadow] duration-150 hover:border-foreground/30',
-            status === 'all' && 'border-foreground/25'
+            'cursor-pointer gap-0 py-3 shadow-none transition-[border-color,box-shadow] duration-150 hover:border-foreground/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            status === 'all' && 'border-foreground/30 ring-1 ring-foreground/15'
           )}
         >
-          <CardContent className="flex flex-col gap-1 px-4">
+          <CardContent className="flex flex-col gap-1.5 px-3.5 sm:px-4">
             <span className="text-xs text-muted-foreground">服务器总数</span>
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-baseline justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span
                   className="size-2 shrink-0 rounded-full bg-[var(--ping-low)]"
                   aria-hidden="true"
                 />
-                <span className="text-lg font-semibold leading-none tabular-nums">
+                <span className="text-xl font-semibold leading-none tabular-nums">
                   <NumberTicker value={total} />
                 </span>
               </div>
@@ -107,6 +108,7 @@ export function SummaryBar({
         <Card
           role="button"
           tabIndex={0}
+          aria-pressed={status === 'online'}
           onClick={() =>
             onStatusChange?.(status === 'online' ? 'all' : 'online')
           }
@@ -117,19 +119,19 @@ export function SummaryBar({
             }
           }}
           className={cn(
-            'cursor-pointer gap-0 py-3 shadow-none transition-[border-color,box-shadow] duration-150 hover:border-[var(--status-online-dot)]/60',
+            'cursor-pointer gap-0 py-3 shadow-none transition-[border-color,box-shadow] duration-150 hover:border-[var(--status-online-dot)]/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
             status === 'online' &&
               'border-[var(--status-online-dot)] ring-1 ring-[var(--status-online-dot)]/40'
           )}
         >
-          <CardContent className="flex flex-col gap-1 px-4">
+          <CardContent className="flex flex-col gap-1.5 px-3.5 sm:px-4">
             <span className="text-xs text-muted-foreground">在线服务器</span>
             <div className="flex items-center gap-2">
               <span
                 className="size-2 shrink-0 rounded-full bg-[var(--status-online-dot)]"
                 aria-hidden="true"
               />
-              <span className="text-lg font-semibold leading-none tabular-nums">
+              <span className="text-xl font-semibold leading-none tabular-nums">
                 <NumberTicker value={online} />
               </span>
             </div>
@@ -140,6 +142,7 @@ export function SummaryBar({
         <Card
           role="button"
           tabIndex={0}
+          aria-pressed={status === 'offline'}
           onClick={() =>
             onStatusChange?.(status === 'offline' ? 'all' : 'offline')
           }
@@ -150,12 +153,12 @@ export function SummaryBar({
             }
           }}
           className={cn(
-            'cursor-pointer gap-0 py-3 shadow-none transition-[border-color,box-shadow] duration-150 hover:border-destructive/60',
+            'cursor-pointer gap-0 py-3 shadow-none transition-[border-color,box-shadow] duration-150 hover:border-destructive/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
             status === 'offline' &&
               'border-destructive ring-1 ring-destructive/40'
           )}
         >
-          <CardContent className="flex flex-col gap-1 px-4">
+          <CardContent className="flex flex-col gap-1.5 px-3.5 sm:px-4">
             <span className="text-xs text-muted-foreground">离线服务器</span>
             <div className="flex items-center gap-2">
               <span
@@ -165,26 +168,29 @@ export function SummaryBar({
                 )}
                 aria-hidden="true"
               />
-              <span className="text-lg font-semibold leading-none tabular-nums">
+              <span className="text-xl font-semibold leading-none tabular-nums">
                 <NumberTicker value={offline} />
               </span>
             </div>
           </CardContent>
         </Card>
 
-        {/* 4. 实时网络与累计流量 */}
-        <Card className="gap-0 py-3 shadow-none">
-          <CardContent className="flex flex-col gap-1 px-4">
+        {/* 4. 全站网络（移动端固定不跳行，桌面端完整展示速率与累计流量） */}
+        <Card
+          className="gap-0 py-3 shadow-none"
+          title={`下行 ${formatSpeed(speedIn)} · 上行 ${formatSpeed(speedOut)} · 累计 ↓${formatBytes(netRx, 1)} ↑${formatBytes(netTx, 1)}`}
+        >
+          <CardContent className="flex flex-col gap-1.5 px-3.5 sm:px-4">
             <div className="flex items-center justify-between gap-1 text-xs text-muted-foreground">
               <span>网络</span>
-              <span className="truncate text-[10px] tabular-nums">
+              <span className="hidden truncate text-[10px] tabular-nums sm:inline">
                 ↓{formatBytes(netRx, 0)} ↑{formatBytes(netTx, 0)}
               </span>
             </div>
-            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs font-semibold tabular-nums sm:text-sm">
-              <span>↓ {formatSpeed(speedIn)}</span>
+            <div className="flex items-baseline gap-2 whitespace-nowrap text-xs font-semibold tabular-nums sm:text-sm">
+              <span>↓{formatSpeedCompact(speedIn)}</span>
               <span className="text-muted-foreground">
-                ↑ {formatSpeed(speedOut)}
+                ↑{formatSpeedCompact(speedOut)}
               </span>
             </div>
           </CardContent>

@@ -23,15 +23,15 @@ const LEVEL_BG: Record<HealthLevel, string> = {
 }
 
 const PING_TEXT_CLASS: Record<'excellent' | 'good' | 'warn', string> = {
-  excellent: 'text-[var(--ping-good)]',
+  excellent: 'text-[var(--ping-good-foreground)]',
   good: 'text-foreground',
-  warn: 'text-[var(--ping-warn)]',
+  warn: 'text-[var(--ping-warn-foreground)]',
 }
 
 const LOSS_TEXT_CLASS: Record<'excellent' | 'warn' | 'bad', string> = {
   excellent: 'text-muted-foreground/70',
-  warn: 'text-[var(--ping-warn)]',
-  bad: 'text-[var(--ping-bad)]',
+  warn: 'text-[var(--ping-warn-foreground)]',
+  bad: 'text-[var(--ping-bad-foreground)]',
 }
 
 interface TooltipState {
@@ -141,7 +141,7 @@ function ThreeNetPanelBase({
                 className={cn(
                   'text-xs font-medium tabular-nums',
                   c.ping.kind === 'timeout'
-                    ? 'text-[var(--ping-bad)]'
+                    ? 'text-[var(--ping-bad-foreground)]'
                     : c.ping.kind === 'ok' && c.ping.value !== null
                       ? PING_TEXT_CLASS[latencyTextLevel(c.ping.value)]
                       : 'text-muted-foreground'
@@ -194,7 +194,7 @@ function ThreeNetPanelBase({
         {carriers.map((c) => {
           const pingCls =
             c.ping.kind === 'timeout'
-              ? 'text-[var(--ping-bad)]'
+              ? 'text-[var(--ping-bad-foreground)]'
               : c.ping.kind === 'ok' && c.ping.value !== null
                 ? PING_TEXT_CLASS[latencyTextLevel(c.ping.value)]
                 : 'text-muted-foreground'

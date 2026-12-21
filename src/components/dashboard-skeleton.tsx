@@ -53,7 +53,7 @@ export function DashboardSkeleton({ view = 'compact' }: { view?: ViewMode }) {
           <TableSkeleton />
         </div>
       ) : view === 'compact' ? (
-        <div className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <div className="mt-4 grid grid-cols-1 gap-3 xl:grid-cols-2">
           {Array.from({ length: 8 }).map((_, i) => (
             <ServerCardCompactSkeleton key={i} />
           ))}

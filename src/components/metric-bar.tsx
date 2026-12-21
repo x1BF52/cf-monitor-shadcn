@@ -1,4 +1,5 @@
 import { Progress } from '@/components/ui/progress'
+import { getUsageBarClass } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 export function MetricBar({
@@ -17,12 +18,7 @@ export function MetricBar({
   const safePercent = Number.isFinite(percent)
     ? Math.min(100, Math.max(0, percent))
     : 0
-  const tone =
-    safePercent >= 90
-      ? 'bg-destructive'
-      : safePercent >= 75
-        ? 'bg-warning'
-        : 'bg-primary'
+  const tone = getUsageBarClass(percent, 'bg-[var(--status-online-dot)]')
 
   return (
     <div className={cn('space-y-1.5', className)}>

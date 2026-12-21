@@ -119,7 +119,13 @@ export function sortServers(
     (a.sort_order ?? 0) - (b.sort_order ?? 0) || a.name.localeCompare(b.name)
 
   if (sortBy === 'default') {
-    return [...servers].sort(baseCompare)
+    // 默认排序下将在线节点置前、离线节点沉底聚合，避免双栏 compact 中单行离线卡产生大片洞状留白
+    return [...servers].sort((a, b) => {
+      const oa = onlineMap.get(a.id) ? 1 : 0
+      const ob = onlineMap.get(b.id) ? 1 : 0
+      if (oa !== ob) return ob - oa
+      return baseCompare(a, b)
+    })
   }
 
   const mul = sortDir === 'asc' ? 1 : -1

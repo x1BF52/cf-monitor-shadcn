@@ -14,15 +14,14 @@ import {
   formatMB,
   formatPrice,
   formatSpeed,
+  formatSpeedCompact,
   formatUptime,
+  getUsageBarClass,
   trafficLimitBytes,
   trafficUsedBytes,
   usedPercent,
 } from '@/lib/format'
-import {
-  buildServerCarriers,
-  lossLevel,
-} from '@/lib/three-net'
+import { buildLiveCarriers, lossLevel } from '@/lib/three-net'
 import type { Server } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -64,18 +63,11 @@ function MiniFlag({ region }: { region?: string }) {
 
 function MiniUsageBar({ value, label }: { value: number; label: string }) {
   const safe = Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0
-  const tone =
-    safe >= 90
-      ? 'bg-destructive'
-      : safe >= 70
-        ? 'bg-warning'
-        : 'bg-[var(--ping-good)]'
-
   return (
     <Progress
       value={safe}
       aria-label={`${label} ${safe.toFixed(0)}%`}
-      indicatorClassName={tone}
+      indicatorClassName={getUsageBarClass(safe)}
       className="mt-1 h-[3px] rounded-full bg-muted"
     />
   )
@@ -106,7 +98,7 @@ function ServerCardCompactBase({
 }) {
   const href = `/server/${encodeURIComponent(server.id)}`
 
-  // 离线节点：压成一条克制的 44px 单行横条（哪吒默认风）
+  // 离线节点：压成克制的单行横条（保留实底材质，不混用 hover:bg-* 破坏 .surface-card）
   if (!online) {
     return (
       <Link
@@ -116,7 +108,7 @@ function ServerCardCompactBase({
         onFocus={preloadServerDetail}
         className="group block"
       >
-        <Card className="flex-row items-center justify-between gap-3 px-4 py-3 shadow-none transition-[border-color,background-color] duration-150 hover:border-destructive/40 hover:bg-accent/30">
+        <Card className="flex-row items-center justify-between gap-3 px-4 py-3 shadow-none transition-[border-color,box-shadow] duration-150 hover:border-destructive/50 hover:shadow-xs">
           <div className="flex min-w-0 items-center gap-2.5">
             <span
               className="size-2 shrink-0 rounded-full bg-destructive"
@@ -141,25 +133,28 @@ function ServerCardCompactBase({
   const diskPercent = usedPercent(server.disk_used, server.disk_total)
   const limitBytes = trafficLimitBytes(server.traffic_limit)
   const usedBytes = trafficUsedBytes(server)
-  const expiry = formatExpiry(server.expire_date, now)
+  const hasExpire = Boolean(showExpire && server.expire_date?.trim())
+  const expiry = hasExpire ? formatExpiry(server.expire_date, now) : null
+  const urgentExpiry =
+    expiry && (expiry.tone === 'destructive' || expiry.tone === 'warning')
+      ? expiry
+      : null
 
-  const carriers = showThreeNet
-    ? buildServerCarriers(server, netNames, { bucketCount: 12, windowHours: 2 }).filter(
-        (c) => c.ping.kind === 'ok' || c.ping.kind === 'timeout'
-      )
-    : []
+  const carriers = showThreeNet ? buildLiveCarriers(server, netNames) : []
 
-  const billingParts: string[] = []
+  // 计费副行按优先级排列：临期/过期预警优先，其次价格、正常到期、剩余价值
+  const secondaryBilling: string[] = []
   if (showPrice) {
     const p = formatPrice(server.price, server.currency, server.billing_cycle)
-    if (p && p !== '-') billingParts.push(p)
+    if (p && p !== '-') secondaryBilling.push(p)
   }
-  if (showExpire) {
-    billingParts.push(expiry.text)
+  if (expiry && !urgentExpiry) {
+    secondaryBilling.push(expiry.text)
   }
   if (showValue && remainingValue > 0) {
-    billingParts.push(`余 ${formatCNY(remainingValue)}`)
+    secondaryBilling.push(`余 ${formatCNY(remainingValue)}`)
   }
+  const hasBillingLine = Boolean(urgentExpiry || secondaryBilling.length > 0)
 
   const hasSubRow =
     showTraffic || carriers.length > 0 || Boolean(server.boot_time)
@@ -173,9 +168,9 @@ function ServerCardCompactBase({
       className="group block"
     >
       <Card className="gap-0 px-4 py-3.5 shadow-none transition-[border-color,box-shadow] duration-150 hover:border-foreground/25 hover:shadow-xs sm:px-5">
-        {/* 主行：左名称/计费，右 5 列紧凑实时指标（给下行/上行更宽列比，避免桌面端速率截断） */}
+        {/* 主行：左名称/计费，右 5 列紧凑实时指标（使用紧凑速率格式，绝不截断单位） */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-          <div className="flex min-w-0 items-center gap-2.5 sm:w-36 sm:shrink-0 md:w-40">
+          <div className="flex min-w-0 items-center gap-2.5 sm:w-40 sm:shrink-0 md:w-44 xl:w-40">
             <span
               className="size-2 shrink-0 rounded-full bg-[var(--status-online-dot)]"
               aria-hidden="true"
@@ -183,13 +178,31 @@ function ServerCardCompactBase({
             <MiniFlag region={server.region} />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
-                <span className="truncate text-sm font-semibold tracking-tight">
+                <span
+                  className="truncate text-sm font-semibold tracking-tight"
+                  title={server.name}
+                >
                   {server.name}
                 </span>
               </div>
-              <div className="mt-0.5 flex items-center gap-1.5 truncate text-[11px] text-muted-foreground tabular-nums">
-                {billingParts.length > 0 ? (
-                  <span className="truncate">{billingParts.join(' · ')}</span>
+              <div className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-muted-foreground tabular-nums">
+                {hasBillingLine ? (
+                  <span className="truncate">
+                    {urgentExpiry && (
+                      <span
+                        className={cn(
+                          'font-medium',
+                          urgentExpiry.tone === 'destructive'
+                            ? 'text-destructive'
+                            : 'text-[var(--status-warning-foreground)]'
+                        )}
+                      >
+                        {urgentExpiry.text}
+                      </span>
+                    )}
+                    {urgentExpiry && secondaryBilling.length > 0 ? ' · ' : ''}
+                    {secondaryBilling.join(' · ')}
+                  </span>
                 ) : (
                   <>
                     <OsIcon os={server.os} className="size-3 shrink-0" />
@@ -202,7 +215,7 @@ function ServerCardCompactBase({
             </div>
           </div>
 
-          <div className="grid flex-1 grid-cols-[1fr_1fr_1fr_1.25fr_1.25fr] items-start gap-2">
+          <div className="grid flex-1 grid-cols-[1fr_1fr_1fr_auto_auto] items-start gap-2.5 sm:gap-3">
             <div className="min-w-0">
               <div className="text-[11px] text-muted-foreground">CPU</div>
               <div className="text-xs font-semibold tabular-nums">
@@ -226,30 +239,36 @@ function ServerCardCompactBase({
               className="min-w-0"
               title={`${formatMB(server.disk_used)} / ${formatMB(server.disk_total)}`}
             >
-              <div className="text-[11px] text-muted-foreground">存储</div>
+              <div className="text-[11px] text-muted-foreground">磁盘</div>
               <div className="text-xs font-semibold tabular-nums">
                 {diskPercent.toFixed(0)}%
               </div>
-              <MiniUsageBar value={diskPercent} label="存储" />
+              <MiniUsageBar value={diskPercent} label="磁盘" />
             </div>
 
-            <div className="min-w-0">
+            <div
+              className="min-w-[52px] text-right sm:min-w-[56px]"
+              title={`下行 ${formatSpeed(server.net_in_speed)}`}
+            >
               <div className="text-[11px] text-muted-foreground">下行</div>
-              <div className="truncate text-xs font-semibold tabular-nums">
-                {formatSpeed(server.net_in_speed)}
+              <div className="whitespace-nowrap text-xs font-semibold tabular-nums">
+                {formatSpeedCompact(server.net_in_speed)}
               </div>
             </div>
 
-            <div className="min-w-0">
+            <div
+              className="min-w-[52px] text-right sm:min-w-[56px]"
+              title={`上行 ${formatSpeed(server.net_out_speed)}`}
+            >
               <div className="text-[11px] text-muted-foreground">上行</div>
-              <div className="truncate text-xs font-semibold tabular-nums">
-                {formatSpeed(server.net_out_speed)}
+              <div className="whitespace-nowrap text-xs font-semibold tabular-nums">
+                {formatSpeedCompact(server.net_out_speed)}
               </div>
             </div>
           </div>
         </div>
 
-        {/* 次要底行：固定对齐结构，手机端 2×2、桌面端 1×4，消除丢包徽章导致的随机换行 */}
+        {/* 次要底行：固定对齐结构，手机端 2×2、桌面端 1×4 */}
         {hasSubRow && (
           <div className="mt-2.5 space-y-1.5 border-t border-border/50 pt-2 text-[11px] text-muted-foreground tabular-nums">
             {(showTraffic || Boolean(server.boot_time)) && (
@@ -296,7 +315,7 @@ function ServerCardCompactBase({
                         className={cn(
                           'font-medium',
                           c.ping.kind === 'timeout'
-                            ? 'text-[var(--ping-bad)]'
+                            ? 'text-[var(--ping-bad-foreground)]'
                             : 'text-foreground/90'
                         )}
                       >
@@ -309,8 +328,8 @@ function ServerCardCompactBase({
                           className={cn(
                             'text-[10px] font-medium',
                             lossLevel(c.loss) === 'bad'
-                              ? 'text-[var(--ping-bad)]'
-                              : 'text-[var(--ping-warn)]'
+                              ? 'text-[var(--ping-bad-foreground)]'
+                              : 'text-[var(--ping-warn-foreground)]'
                           )}
                         >
                           {c.loss % 1 === 0 ? c.loss : c.loss.toFixed(1)}%
@@ -332,9 +351,9 @@ export const ServerCardCompact = React.memo(ServerCardCompactBase)
 
 export function ServerCardCompactSkeleton() {
   return (
-    <Card className="gap-0 px-4 py-3 shadow-none">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-2.5 sm:w-44">
+    <Card className="gap-0 px-4 py-3.5 shadow-none sm:px-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+        <div className="flex items-center gap-2.5 sm:w-40 md:w-44 xl:w-40">
           <Skeleton className="size-2 rounded-full" />
           <Skeleton className="h-3.5 w-5 rounded-[2px]" />
           <div className="space-y-1.5">
@@ -342,12 +361,11 @@ export function ServerCardCompactSkeleton() {
             <Skeleton className="h-2.5 w-16" />
           </div>
         </div>
-        <div className="grid flex-1 grid-cols-5 gap-2 sm:gap-3">
-          {[0, 1, 2, 3, 4].map((i) => (
+        <div className="grid flex-1 grid-cols-5 gap-2.5 sm:gap-3">
+          {Array.from({ length: 5 }).map((_, i) => (
             <div key={i} className="space-y-1.5">
               <Skeleton className="h-2.5 w-7" />
-              <Skeleton className="h-3 w-10" />
-              {i < 3 && <Skeleton className="h-[3px] w-full rounded-full" />}
+              <Skeleton className="h-3.5 w-10" />
             </div>
           ))}
         </div>

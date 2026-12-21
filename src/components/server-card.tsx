@@ -23,6 +23,7 @@ import {
   formatTrafficPercent,
   formatUptime,
   trafficLimitBytes,
+  trafficPercentRaw,
   trafficUsedBytes,
   usedPercent,
 } from '@/lib/format'
@@ -104,9 +105,7 @@ function ServerCardBase({
 
   const limitBytes = trafficLimitBytes(server.traffic_limit)
   const usedBytes = trafficUsedBytes(server)
-  const trafficPercent = limitBytes
-    ? Math.min(100, (usedBytes / limitBytes) * 100)
-    : 0
+  const trafficPercent = trafficPercentRaw(usedBytes, limitBytes)
   const expiry = formatExpiry(server.expire_date, now)
   const tags = (server.tags || '')
     .split(',')
@@ -121,7 +120,7 @@ function ServerCardBase({
   const card = (
     <Card
       className={cn(
-        'h-full gap-3.5 py-4 transition-[transform,box-shadow,border-color] duration-200 group-hover:-translate-y-0.5 group-hover:border-primary/40 group-hover:shadow-md motion-reduce:transition-none motion-reduce:group-hover:translate-y-0',
+        'h-full gap-3.5 py-4 shadow-none transition-[border-color,box-shadow] duration-150 group-hover:border-foreground/25 group-hover:shadow-xs',
         shine && 'relative overflow-hidden',
         neon && 'border-0 shadow-none',
         !online && 'border-destructive/30'
@@ -166,7 +165,12 @@ function ServerCardBase({
 
       <CardContent className="space-y-3 px-4 sm:px-5">
         {variant === 'ring' ? (
-          <div className="flex justify-around gap-1 py-1">
+          <div
+            className={cn(
+              'grid gap-2 py-1',
+              showTraffic ? 'grid-cols-4' : 'grid-cols-3'
+            )}
+          >
             <RingGauge value={cpu} label="CPU" minDecimals={1} />
             <RingGauge
               value={ramPercent}
