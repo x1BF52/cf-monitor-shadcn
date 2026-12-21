@@ -41,7 +41,7 @@ export function MetricBar({
         value={safePercent}
         aria-label={`${label} ${value}`}
         indicatorClassName={tone}
-        className="h-1.5"
+        className="h-1"
       />
     </div>
   )

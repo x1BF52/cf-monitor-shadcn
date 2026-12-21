@@ -53,7 +53,7 @@ export function assetUrl(path: string, base: string = activeBase): string {
 }
 
 export function adminUrl(base: string = activeBase): string {
-  return isCrossOriginApi(base) ? `${base}/admin#admin` : '/admin#admin'
+  return isCrossOriginApi(base) ? `${base}/admin#/admin` : '/admin#/admin'
 }
 
 export function wsUrl(path: string, base: string = activeBase): string {

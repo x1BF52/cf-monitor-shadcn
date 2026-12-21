@@ -1,4 +1,4 @@
-import { CircleDashed, LayoutGrid, Table2 } from 'lucide-react'
+import { CircleDashed, LayoutGrid, Rows3, Table2 } from 'lucide-react'
 
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { ViewMode } from '@/lib/preferences'
@@ -6,9 +6,10 @@ import type { ViewMode } from '@/lib/preferences'
 export type { ViewMode }
 
 const VIEWS: { value: ViewMode; label: string; icon: typeof LayoutGrid }[] = [
-  { value: 'grid', label: '卡片', icon: LayoutGrid },
-  { value: 'table', label: '表格', icon: Table2 },
-  { value: 'ring', label: '环形', icon: CircleDashed },
+  { value: 'compact', label: '极简横条', icon: Rows3 },
+  { value: 'grid', label: '详细卡片', icon: LayoutGrid },
+  { value: 'ring', label: '环形视图', icon: CircleDashed },
+  { value: 'table', label: '表格视图', icon: Table2 },
 ]
 
 export function ViewSwitcher({

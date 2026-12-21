@@ -25,8 +25,8 @@ function StatRow() {
 export function DetailSkeleton() {
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 lg:px-8">
-      {/* 页头卡片 */}
-      <div className="surface-card mb-4 flex items-center justify-between gap-4 rounded-xl border px-3.5 py-2.5 shadow-xs sm:mb-6 sm:px-4 sm:py-3">
+      {/* 无框页头骨架 */}
+      <div className="mb-5 flex items-center justify-between gap-4 py-1 sm:mb-6">
         <div className="flex items-center gap-3">
           <Skeleton className="size-9 rounded-md" />
           <div className="space-y-2">

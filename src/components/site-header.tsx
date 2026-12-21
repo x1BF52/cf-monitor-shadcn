@@ -41,6 +41,7 @@ function readSafeHttpUrl(value: unknown): string {
   }
 }
 
+// 哪吒风格无框极简顶栏：去掉外层大卡片套娃，视线直达数据区
 export function SiteHeader({
   leading,
   title,
@@ -59,12 +60,12 @@ export function SiteHeader({
   const adminHref = adminUrl()
 
   return (
-    <header className="surface-card mb-4 flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 shadow-xs sm:mb-6 sm:px-4 sm:py-3">
+    <header className="mb-5 flex items-center justify-between gap-3 py-1 sm:mb-6">
       <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
         {leading}
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h1 className="truncate text-base font-semibold leading-tight sm:text-lg">
+            <h1 className="truncate text-base font-semibold tracking-tight sm:text-lg">
               {title}
             </h1>
             {badge}
@@ -77,10 +78,10 @@ export function SiteHeader({
         </div>
       </div>
 
-      {/* 桌面端直接展开快捷按钮 */}
-      <div className="hidden shrink-0 items-center gap-2 sm:flex">
+      {/* 桌面端极简透明按钮组 */}
+      <div className="hidden shrink-0 items-center gap-1.5 sm:flex">
         {github && (
-          <Button variant="outline" size="icon" asChild>
+          <Button variant="ghost" size="icon" asChild>
             <a
               href={github}
               target="_blank"
@@ -93,7 +94,7 @@ export function SiteHeader({
           </Button>
         )}
         {afdian && (
-          <Button variant="outline" size="icon" asChild>
+          <Button variant="ghost" size="icon" asChild>
             <a
               href={afdian}
               target="_blank"
@@ -105,7 +106,7 @@ export function SiteHeader({
             </a>
           </Button>
         )}
-        <Button variant="outline" size="icon" asChild>
+        <Button variant="ghost" size="icon" asChild>
           <a href={adminHref} aria-label="管理后台" title="管理后台">
             <Settings className="size-4" />
           </a>
@@ -120,8 +121,8 @@ export function SiteHeader({
         />
       </div>
 
-      {/* 移动端折叠次要入口，保证单行紧凑页头 */}
-      <div className="flex shrink-0 items-center gap-1.5 sm:hidden">
+      {/* 移动端紧凑收拢 */}
+      <div className="flex shrink-0 items-center gap-1 sm:hidden">
         <ThemeToggle
           mode={prefs.mode}
           setMode={(m) => setPref('mode', m)}
@@ -132,7 +133,7 @@ export function SiteHeader({
         />
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="icon" aria-label="更多操作">
+            <Button variant="ghost" size="icon" aria-label="更多操作">
               <MoreHorizontal className="size-4" />
             </Button>
           </DropdownMenuTrigger>

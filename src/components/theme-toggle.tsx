@@ -51,7 +51,7 @@ export function ThemeToggle({
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <Button
-          variant="outline"
+          variant="ghost"
           size="icon"
           aria-label={`切换外观（当前：${currentOption?.label ?? '跟随系统'}）`}
           title="切换外观"

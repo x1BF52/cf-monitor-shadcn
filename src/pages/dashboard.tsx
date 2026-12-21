@@ -12,6 +12,7 @@ import * as React from 'react'
 import { DashboardSkeleton } from '@/components/dashboard-skeleton'
 import { Footer } from '@/components/footer'
 import { ServerCard } from '@/components/server-card'
+import { ServerCardCompact } from '@/components/server-card-compact'
 import { ServerTableLazy } from '@/components/server-table-lazy'
 import { SiteHeader } from '@/components/site-header'
 import { SummaryBar } from '@/components/summary-bar'
@@ -28,11 +29,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useApp } from '@/hooks/use-app'
 import { useNow } from '@/hooks/use-now'
-import {
-  sortServers,
-  useServerFilters,
-  type StatusFilter,
-} from '@/hooks/use-server-filters'
+import { sortServers, useServerFilters } from '@/hooks/use-server-filters'
 import { useServers } from '@/hooks/use-servers'
 import { remainingValueCNY, sumTotalValueCNY } from '@/lib/finance'
 import { isOnline, timeAgo } from '@/lib/format'
@@ -227,6 +224,7 @@ export function Dashboard() {
     }
     return Object.entries(regionStats).sort((a, b) => b[1] - a[1])
   }, [servers, regionStats])
+
   const siteTitle = config?.site_title || 'Cloudflare Server Monitor'
   const showRegionDropdown = regions.length > 5
 
@@ -236,7 +234,7 @@ export function Dashboard() {
   }
 
   const headerSubtitle = (
-    <span className="inline-flex items-center gap-1.5">
+    <span className="inline-flex items-center gap-1.5" aria-live="polite">
       <span
         className={
           connection === 'connected'
@@ -249,14 +247,14 @@ export function Dashboard() {
       />
       <span>
         {connection === 'connected'
-          ? '实时监控中'
+          ? '实时连接'
           : connection === 'connecting'
-            ? '正在连接实时通道'
+            ? '连接中'
             : connection === 'paused'
-              ? '实时更新已暂停'
-              : '实时连接已断开'}
+              ? '已暂停'
+              : '已断开'}
       </span>
-      {lastSyncAt ? <span>· 更新于 {timeAgo(lastSyncAt, now)}</span> : null}
+      {lastSyncAt ? <span>· {timeAgo(lastSyncAt, now)}</span> : null}
     </span>
   )
 
@@ -264,10 +262,10 @@ export function Dashboard() {
     <div className="mx-auto w-full max-w-6xl px-3.5 py-4 sm:px-6 sm:py-6 lg:px-8">
       <SiteHeader
         leading={
-          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground sm:size-10">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground sm:size-9">
             <svg
               viewBox="0 0 24 24"
-              className="size-4.5 sm:size-5"
+              className="size-4 sm:size-4.5"
               fill="none"
               stroke="currentColor"
               strokeWidth="2"
@@ -304,6 +302,7 @@ export function Dashboard() {
         </div>
       )}
 
+      {/* 哪吒风 4 格可点击概览卡（直接兼任全部/在线/离线筛选） */}
       <SummaryBar
         total={summary.total}
         online={summary.online}
@@ -315,9 +314,10 @@ export function Dashboard() {
         totalValueCNY={totalValue}
         remainingValueCNY={remainingTotal}
         showValue={visibility.showValue}
+        status={status}
+        onStatusChange={setStatus}
         connection={connection}
         onReconnect={reconnect}
-        onFilterOffline={() => setStatus('offline')}
         loading={loading}
       />
 
@@ -341,26 +341,9 @@ export function Dashboard() {
           </div>
         )}
 
-      {/* 工具栏：移动端优先保证紧凑两行内呈现节点 */}
-      <div className="mt-4 flex flex-col gap-2.5 sm:mt-6 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
-          <Tabs
-            value={status}
-            onValueChange={(v) => setStatus(v as StatusFilter)}
-          >
-            <TabsList>
-              <TabsTrigger value="all" className="flex-none px-2.5 sm:px-3">
-                全部
-              </TabsTrigger>
-              <TabsTrigger value="online" className="flex-none px-2.5 sm:px-3">
-                在线
-              </TabsTrigger>
-              <TabsTrigger value="offline" className="flex-none px-2.5 sm:px-3">
-                离线
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-
+      {/* 单行极简工具栏：地区筛选 + 搜索 + 视图切换 */}
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2">
           {loading && regions.length === 0 ? (
             <div className="flex gap-2">
               {Array.from({ length: 3 }).map((_, i) => (
@@ -369,7 +352,6 @@ export function Dashboard() {
             </div>
           ) : regions.length > 1 ? (
             <>
-              {/* 移动端或地区数 > 5 时使用下拉菜单，避免工具栏高度膨胀 */}
               <div className={showRegionDropdown ? 'block' : 'block sm:hidden'}>
                 <DropdownMenu modal={false}>
                   <DropdownMenuTrigger asChild>
@@ -383,7 +365,10 @@ export function Dashboard() {
                       <ChevronDown className="size-3.5 text-muted-foreground" />
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="max-h-64 overflow-y-auto">
+                  <DropdownMenuContent
+                    align="start"
+                    className="max-h-64 overflow-y-auto"
+                  >
                     <DropdownMenuItem onClick={() => setRegion('all')}>
                       全部地区（{servers.length}）
                       {region === 'all' && <Check className="ml-auto size-4" />}
@@ -425,7 +410,7 @@ export function Dashboard() {
           ) : null}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-1 items-center justify-end gap-2 sm:flex-none">
           <div className="relative flex-1 sm:flex-none">
             <Search
               className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
@@ -489,7 +474,7 @@ export function Dashboard() {
       )}
 
       {view === 'table' ? (
-        <div className="mt-4 sm:mt-6">
+        <div className="mt-4">
           <ServerTableLazy
             servers={filtered}
             onlineMap={onlineMap}
@@ -502,8 +487,26 @@ export function Dashboard() {
             showTraffic={visibility.showTraffic}
           />
         </div>
+      ) : view === 'compact' ? (
+        <div className="mt-4 grid grid-cols-1 gap-2.5 sm:gap-3 lg:grid-cols-2">
+          {filtered.map((server) => (
+            <ServerCardCompact
+              key={server.id}
+              server={server}
+              online={onlineMap.get(server.id) ?? false}
+              now={now}
+              showPrice={visibility.showPrice}
+              showExpire={visibility.showExpire}
+              showValue={visibility.showValue}
+              remainingValue={remainingById[server.id] ?? 0}
+              showTraffic={visibility.showTraffic}
+              showThreeNet={visibility.showThreeNet}
+              netNames={netNames}
+            />
+          ))}
+        </div>
       ) : (
-        <div className="mt-4 grid grid-cols-1 gap-3.5 sm:mt-6 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
+        <div className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
           {filtered.map((server) => (
             <ServerCard
               key={server.id}

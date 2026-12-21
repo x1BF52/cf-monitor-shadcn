@@ -1,5 +1,5 @@
 export type ThemeMode = 'light' | 'dark' | 'system'
-export type ViewMode = 'grid' | 'table' | 'ring'
+export type ViewMode = 'compact' | 'grid' | 'table' | 'ring'
 export type CardStyle = 'default' | 'shine' | 'neon'
 export type SurfaceMode = 'solid' | 'soft' | 'glass'
 export type PingStyle = 'strip' | 'sparkline'
@@ -17,7 +17,7 @@ export const DEFAULT_PREFS: Preferences = {
   mode: 'system',
   accent: '',
   cardStyle: 'default',
-  view: 'grid',
+  view: 'compact',
   surface: 'solid',
   pingStyle: 'strip',
 }
@@ -25,7 +25,7 @@ export const DEFAULT_PREFS: Preferences = {
 export const STORAGE_KEY = 'cfsm-prefs'
 
 const VALID_MODES = new Set<string>(['light', 'dark', 'system'])
-const VALID_VIEWS = new Set<string>(['grid', 'table', 'ring'])
+const VALID_VIEWS = new Set<string>(['compact', 'grid', 'table', 'ring'])
 const VALID_CARD_STYLES = new Set<string>(['default', 'shine', 'neon'])
 const VALID_SURFACES = new Set<string>(['solid', 'soft', 'glass'])
 const VALID_PING_STYLES = new Set<string>(['strip', 'sparkline'])
