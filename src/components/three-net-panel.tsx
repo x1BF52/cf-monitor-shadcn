@@ -213,6 +213,11 @@ function ThreeNetPanelBase({
                   {c.label}
                 </span>
                 <span className="flex shrink-0 items-baseline gap-1.5 tabular-nums">
+                  {c.loss !== null && c.loss > 0 && (
+                    <span className={cn('text-[10px] font-medium', lossCls)}>
+                      {c.loss % 1 === 0 ? c.loss : c.loss.toFixed(1)}%
+                    </span>
+                  )}
                   <span className={cn('text-[11px] font-medium', pingCls)}>
                     {c.ping.kind === 'timeout'
                       ? '超时'
@@ -220,11 +225,6 @@ function ThreeNetPanelBase({
                         ? `${Math.round(c.ping.value)}ms`
                         : '—'}
                   </span>
-                  {c.loss !== null && (
-                    <span className={cn('text-[10px] font-medium', lossCls)}>
-                      {c.loss % 1 === 0 ? c.loss : c.loss.toFixed(1)}%
-                    </span>
-                  )}
                 </span>
               </div>
 

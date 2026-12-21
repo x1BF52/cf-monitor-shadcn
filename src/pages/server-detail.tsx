@@ -571,18 +571,6 @@ function ServerDetailContent({ id }: { id: string }) {
                         {c.label}
                       </span>
                       <span className="inline-flex shrink-0 items-baseline gap-1.5">
-                        <span
-                          className={cn(
-                            'font-medium',
-                            c.ping.kind === 'timeout'
-                              ? 'text-[var(--ping-bad-foreground)]'
-                              : 'text-foreground'
-                          )}
-                        >
-                          {c.ping.kind === 'timeout'
-                            ? '超时'
-                            : `${Math.round(c.ping.value ?? 0)}ms`}
-                        </span>
                         {c.loss !== null && c.loss > 0 && (
                           <span
                             className={cn(
@@ -595,6 +583,18 @@ function ServerDetailContent({ id }: { id: string }) {
                             {c.loss % 1 === 0 ? c.loss : c.loss.toFixed(1)}%
                           </span>
                         )}
+                        <span
+                          className={cn(
+                            'font-medium',
+                            c.ping.kind === 'timeout'
+                              ? 'text-[var(--ping-bad-foreground)]'
+                              : 'text-foreground'
+                          )}
+                        >
+                          {c.ping.kind === 'timeout'
+                            ? '超时'
+                            : `${Math.round(c.ping.value ?? 0)}ms`}
+                        </span>
                       </span>
                     </div>
                   ))}
