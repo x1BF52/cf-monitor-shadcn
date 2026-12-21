@@ -22,7 +22,12 @@ import {
   trafficUsedBytes,
   usedPercent,
 } from '@/lib/format'
-import { buildLiveCarriers, lossLevel } from '@/lib/three-net'
+import {
+  buildLiveCarriers,
+  lossLevel,
+  selectCompactCarriers,
+  type NetNames,
+} from '@/lib/three-net'
 import type { Server } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -95,7 +100,7 @@ function ServerCardCompactBase({
   remainingValue?: number
   showTraffic?: boolean
   showThreeNet?: boolean
-  netNames?: { ct: string; cu: string; cm: string; bd: string }
+  netNames?: NetNames
 }) {
   const href = `/server/${encodeURIComponent(server.id)}`
 
@@ -145,7 +150,9 @@ function ServerCardCompactBase({
       ? expiry
       : null
 
-  const carriers = showThreeNet ? buildLiveCarriers(server, netNames) : []
+  const allCarriers = showThreeNet ? buildLiveCarriers(server, netNames) : []
+  const { visible: carriers, hiddenCount: hiddenCarrierCount } =
+    selectCompactCarriers(allCarriers, 4)
 
   // 计费副行按优先级排列：临期/过期预警优先，其次价格、正常到期、剩余价值
   const secondaryBilling: string[] = []
@@ -301,48 +308,58 @@ function ServerCardCompactBase({
             )}
 
             {carriers.length > 0 && (
-              <div
-                className={cn(
-                  'grid gap-x-4 gap-y-1',
-                  carriers.length <= 2
-                    ? 'grid-cols-2'
-                    : 'grid-cols-2 sm:grid-cols-4 sm:gap-x-3'
-                )}
-              >
-                {carriers.map((c) => (
-                  <div
-                    key={c.key}
-                    className="flex items-baseline justify-between gap-1 sm:justify-start sm:gap-1.5"
-                  >
-                    <span className="truncate">{c.label}</span>
-                    <span className="inline-flex shrink-0 items-baseline gap-1">
-                      <span
-                        className={cn(
-                          'font-medium',
-                          c.ping.kind === 'timeout'
-                            ? 'text-[var(--ping-bad-foreground)]'
-                            : 'text-foreground/90'
-                        )}
-                      >
-                        {c.ping.kind === 'timeout'
-                          ? '超时'
-                          : `${Math.round(c.ping.value ?? 0)}ms`}
-                      </span>
-                      {c.loss !== null && c.loss > 0 && (
+              <div className="flex items-center gap-2">
+                <div
+                  className={cn(
+                    'grid min-w-0 flex-1 gap-x-4 gap-y-1',
+                    carriers.length <= 2
+                      ? 'grid-cols-2'
+                      : 'grid-cols-2 sm:grid-cols-4 sm:gap-x-3'
+                  )}
+                >
+                  {carriers.map((c) => (
+                    <div
+                      key={c.key}
+                      className="flex items-baseline justify-between gap-1 sm:justify-start sm:gap-1.5"
+                    >
+                      <span className="truncate">{c.label}</span>
+                      <span className="inline-flex shrink-0 items-baseline gap-1">
                         <span
                           className={cn(
-                            'text-[10px] font-medium',
-                            lossLevel(c.loss) === 'bad'
+                            'font-medium',
+                            c.ping.kind === 'timeout'
                               ? 'text-[var(--ping-bad-foreground)]'
-                              : 'text-[var(--ping-warn-foreground)]'
+                              : 'text-foreground/90'
                           )}
                         >
-                          {c.loss % 1 === 0 ? c.loss : c.loss.toFixed(1)}%
+                          {c.ping.kind === 'timeout'
+                            ? '超时'
+                            : `${Math.round(c.ping.value ?? 0)}ms`}
                         </span>
-                      )}
-                    </span>
-                  </div>
-                ))}
+                        {c.loss !== null && c.loss > 0 && (
+                          <span
+                            className={cn(
+                              'text-[10px] font-medium',
+                              lossLevel(c.loss) === 'bad'
+                                ? 'text-[var(--ping-bad-foreground)]'
+                                : 'text-[var(--ping-warn-foreground)]'
+                            )}
+                          >
+                            {c.loss % 1 === 0 ? c.loss : c.loss.toFixed(1)}%
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+                {hiddenCarrierCount > 0 && (
+                  <span
+                    className="shrink-0 text-[10px] text-muted-foreground"
+                    title={`另有 ${hiddenCarrierCount} 条扩展探测线路，点击查看详情`}
+                  >
+                    +{hiddenCarrierCount}
+                  </span>
+                )}
               </div>
             )}
           </div>

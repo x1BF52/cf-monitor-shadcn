@@ -1,6 +1,6 @@
 import * as React from 'react'
 
-import { fetchConfig, fetchServers } from '@/lib/api'
+import { fetchConfig, fetchServers, isAuthError, isForbiddenError } from '@/lib/api'
 import {
   DEFAULT_EXCHANGE_RATES,
   getDailyExchangeRates,
@@ -12,24 +12,24 @@ import {
   savePreferences,
   type Preferences,
 } from '@/lib/preferences'
+import { resolveAccessState, type AccessState } from '@/lib/protocol'
+import type { NetNames } from '@/lib/three-net'
 import type { ApiConfig, SysConfig } from '@/lib/types'
 import {
   resolveVisibilityPolicy,
   type VisibilityPolicy,
 } from '@/lib/visibility'
 
-export interface NetNames {
-  ct: string
-  cu: string
-  cm: string
-  bd: string
-}
+export type { NetNames }
 
 interface AppContextValue {
   config: ApiConfig | null
   configLoading: boolean
   configError: string | null
   retryConfig: () => void
+  accessState: AccessState
+  markAuthRequired: () => void
+  markVerificationRequired: () => void
   sysConfig: SysConfig | undefined
   setSysConfig: (next: SysConfig | undefined) => void
   ensureSysConfig: () => void
@@ -59,12 +59,26 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [configLoading, setConfigLoading] = React.useState(true)
   const [configError, setConfigError] = React.useState<string | null>(null)
   const [configRetryTick, setConfigRetryTick] = React.useState(0)
+  const [accessOverride, setAccessOverride] = React.useState<
+    'login-required' | 'verification-required' | null
+  >(null)
   const [sysConfig, setSysConfig] = React.useState<SysConfig | undefined>()
   const sysConfigRef = React.useRef<SysConfig | undefined>(undefined)
   const sysConfigPromiseRef = React.useRef<Promise<void> | null>(null)
   const [prefs, setPrefs] = React.useState<Preferences>(initialPrefs.prefs)
   const [rates, setRates] = React.useState<ExchangeRates>(DEFAULT_EXCHANGE_RATES)
   const hydratedRef = React.useRef(initialPrefs.hasStored)
+
+  const accessState: AccessState =
+    accessOverride ?? resolveAccessState(config, configLoading)
+
+  const markAuthRequired = React.useCallback(() => {
+    setAccessOverride('login-required')
+  }, [])
+
+  const markVerificationRequired = React.useCallback(() => {
+    setAccessOverride('verification-required')
+  }, [])
 
   const updateSysConfig = React.useCallback((next: SysConfig | undefined) => {
     sysConfigRef.current = next
@@ -73,6 +87,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // 直接访问/刷新详情页时不会挂载 Dashboard，按需拉取一次 sysConfig 保持全局隐藏策略一致
   const ensureSysConfig = React.useCallback(() => {
+    if (accessState !== 'ready') return
     if (sysConfigRef.current !== undefined || sysConfigPromiseRef.current) return
     const p = fetchServers()
       .then((data) => {
@@ -81,14 +96,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setSysConfig(data.sysConfig)
         }
       })
-      .catch(() => undefined)
+      .catch((err: unknown) => {
+        if (isAuthError(err)) {
+          setAccessOverride('login-required')
+        } else if (isForbiddenError(err)) {
+          setAccessOverride('verification-required')
+        }
+      })
       .finally(() => {
         sysConfigPromiseRef.current = null
       })
     sysConfigPromiseRef.current = p
-  }, [])
+  }, [accessState])
 
   const retryConfig = React.useCallback(() => {
+    setAccessOverride(null)
     setConfigLoading(true)
     setConfigRetryTick((n) => n + 1)
   }, [])
@@ -100,11 +122,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (!controller.signal.aborted) {
           setConfig(data)
           setConfigError(null)
+          setAccessOverride(null)
         }
       })
       .catch((err: unknown) => {
         if (!controller.signal.aborted) {
-          setConfigError(err instanceof Error ? err.message : String(err))
+          if (isAuthError(err)) {
+            setAccessOverride('login-required')
+          } else if (isForbiddenError(err)) {
+            setAccessOverride('verification-required')
+          } else {
+            setConfigError(err instanceof Error ? err.message : String(err))
+          }
         }
       })
       .finally(() => {
@@ -160,7 +189,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (config?.site_title) {
       document.title = config.site_title
     }
-    if (config?.default_language) {
+    if (config?.default_language && config.default_language !== 'auto') {
       document.documentElement.lang = config.default_language
     }
   }, [config?.site_title, config?.default_language])
@@ -211,16 +240,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       cu: config?.custom_cu_name || sysConfig?.custom_cu_name || '联通',
       cm: config?.custom_cm_name || sysConfig?.custom_cm_name || '移动',
       bd: config?.custom_bd_name || sysConfig?.custom_bd_name || 'BGP',
+      node_1: config?.node_1_name || sysConfig?.node_1_name || 'Node 1',
+      node_2: config?.node_2_name || sysConfig?.node_2_name || 'Node 2',
+      node_3: config?.node_3_name || sysConfig?.node_3_name || 'Node 3',
+      node_4: config?.node_4_name || sysConfig?.node_4_name || 'Node 4',
     }),
     [
       config?.custom_ct_name,
       config?.custom_cu_name,
       config?.custom_cm_name,
       config?.custom_bd_name,
+      config?.node_1_name,
+      config?.node_2_name,
+      config?.node_3_name,
+      config?.node_4_name,
       sysConfig?.custom_ct_name,
       sysConfig?.custom_cu_name,
       sysConfig?.custom_cm_name,
       sysConfig?.custom_bd_name,
+      sysConfig?.node_1_name,
+      sysConfig?.node_2_name,
+      sysConfig?.node_3_name,
+      sysConfig?.node_4_name,
     ]
   )
 
@@ -230,6 +271,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       configLoading,
       configError,
       retryConfig,
+      accessState,
+      markAuthRequired,
+      markVerificationRequired,
       sysConfig,
       setSysConfig: updateSysConfig,
       ensureSysConfig,
@@ -244,6 +288,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       configLoading,
       configError,
       retryConfig,
+      accessState,
+      markAuthRequired,
+      markVerificationRequired,
       sysConfig,
       updateSysConfig,
       ensureSysConfig,

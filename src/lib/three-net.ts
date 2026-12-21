@@ -1,7 +1,80 @@
-import type { PingPoint, Server } from './types'
+import type { PingPoint, Server } from './types.ts'
 
-export type CarrierKey = 'ct' | 'cu' | 'cm' | 'bd'
+export type BuiltinCarrierKey = 'ct' | 'cu' | 'cm' | 'bd'
+export type ExtraCarrierKey = 'node_1' | 'node_2' | 'node_3' | 'node_4'
+export type CarrierKey = BuiltinCarrierKey | ExtraCarrierKey
 export type HealthLevel = 'empty' | 'excellent' | 'good' | 'warn' | 'bad'
+
+export interface NetNames {
+  ct: string
+  cu: string
+  cm: string
+  bd: string
+  node_1?: string
+  node_2?: string
+  node_3?: string
+  node_4?: string
+}
+
+export const ALL_CARRIER_KEYS: readonly CarrierKey[] = [
+  'ct',
+  'cu',
+  'cm',
+  'bd',
+  'node_1',
+  'node_2',
+  'node_3',
+  'node_4',
+] as const
+
+export const CARRIER_COLORS: Record<CarrierKey, string> = {
+  ct: 'var(--network-ct)',
+  cu: 'var(--network-cu)',
+  cm: 'var(--network-cm)',
+  bd: 'var(--network-bgp)',
+  node_1: '#0891b2',
+  node_2: '#7c3aed',
+  node_3: '#db2777',
+  node_4: '#64748b',
+}
+
+const DEFAULT_CARRIER_LABELS: Record<CarrierKey, string> = {
+  ct: '电信',
+  cu: '联通',
+  cm: '移动',
+  bd: 'BGP',
+  node_1: 'Node 1',
+  node_2: 'Node 2',
+  node_3: 'Node 3',
+  node_4: 'Node 4',
+}
+
+const PING_SCALAR_KEY: Record<CarrierKey, keyof Server> = {
+  ct: 'ping_ct',
+  cu: 'ping_cu',
+  cm: 'ping_cm',
+  bd: 'ping_bd',
+  node_1: 'ping_node_1',
+  node_2: 'ping_node_2',
+  node_3: 'ping_node_3',
+  node_4: 'ping_node_4',
+}
+
+const LOSS_SCALAR_KEY: Record<CarrierKey, keyof Server> = {
+  ct: 'loss_ct',
+  cu: 'loss_cu',
+  cm: 'loss_cm',
+  bd: 'loss_bd',
+  node_1: 'loss_node_1',
+  node_2: 'loss_node_2',
+  node_3: 'loss_node_3',
+  node_4: 'loss_node_4',
+}
+
+export function resolveCarrierLabel(key: CarrierKey, netNames?: NetNames): string {
+  const custom = netNames?.[key]?.trim()
+  return custom || DEFAULT_CARRIER_LABELS[key]
+}
 
 export interface PingScalarState {
   kind: 'disabled' | 'timeout' | 'none' | 'ok'
@@ -162,33 +235,33 @@ export function buildCarrierBuckets(
         level: 'empty' as const,
       })
     )
-    // 无历史窗口点但有当前实时标量时，在末格体现实时状态
     const livePing = options?.livePing ?? null
     const liveLoss = options?.liveLoss ?? null
-    if (options?.liveTimeout || livePing !== null || liveLoss !== null) {
+    if (options?.liveTimeout) {
       emptyBuckets[bucketCount - 1] = {
-        ts: Date.now(),
+        ts: 0,
+        ping: null,
+        loss: liveLoss,
+        level: 'bad',
+      }
+    } else if (livePing !== null || liveLoss !== null) {
+      emptyBuckets[bucketCount - 1] = {
+        ts: 0,
         ping: livePing,
         loss: liveLoss,
-        level: options?.liveTimeout
-          ? 'bad'
-          : combineBucketLevel(livePing, liveLoss),
+        level: combineBucketLevel(livePing, liveLoss),
       }
     }
     return emptyBuckets
   }
 
+  const latestTs = Math.max(...allTs)
   const bucketMs = inferBucketMs(allTs, bucketCount, options?.windowHours)
-  let maxTs = allTs[0] ?? 0
-  for (const ts of allTs) {
-    if (ts > maxTs) maxTs = ts
-  }
-  const firstSlotTs = maxTs - (bucketCount - 1) * bucketMs
+  const firstSlotTs = latestTs - (bucketCount - 1) * bucketMs
 
   const pingByIdx = new Map<number, number>()
   const lossByIdx = new Map<number, number>()
 
-  // 使用最近桶索引对齐，避免 ping / loss 时间戳相差几秒跨过整分边界导致错位
   for (const item of pingList) {
     const idx = Math.round((item.ts - firstSlotTs) / bucketMs)
     if (idx >= 0 && idx < bucketCount) {
@@ -210,7 +283,6 @@ export function buildCarrierBuckets(
     let ping = pingByIdx.get(i) ?? null
     let loss = lossByIdx.get(i) ?? null
 
-    // 末格同步实时标量：避免头部已显示当前丢包/超时但最后一格仍滞后
     if (i === bucketCount - 1) {
       if (ping === null && options?.livePing !== undefined && options.livePing !== null) {
         ping = options.livePing
@@ -242,57 +314,22 @@ export interface LiveCarrierSummary {
   loss: number | null
 }
 
-// 轻量实时线路解析：compact 卡片与详情页仅展示当前延迟/丢包，无需分配历史分桶数组
+// 轻量实时线路解析：支持内置 4 路 + node_1..4 扩展探测，自动跳过未启用/无数据线路
 export function buildLiveCarriers(
   server: Server,
-  netNames: { ct: string; cu: string; cm: string; bd: string }
+  netNames?: NetNames
 ): LiveCarrierSummary[] {
-  const specs: {
-    key: CarrierKey
-    label: string
-    hasPingKey: boolean
-    pingRaw: unknown
-    lossRaw: unknown
-  }[] = [
-    {
-      key: 'ct',
-      label: netNames.ct,
-      hasPingKey: 'ping_ct' in server,
-      pingRaw: server.ping_ct,
-      lossRaw: server.loss_ct,
-    },
-    {
-      key: 'cu',
-      label: netNames.cu,
-      hasPingKey: 'ping_cu' in server,
-      pingRaw: server.ping_cu,
-      lossRaw: server.loss_cu,
-    },
-    {
-      key: 'cm',
-      label: netNames.cm,
-      hasPingKey: 'ping_cm' in server,
-      pingRaw: server.ping_cm,
-      lossRaw: server.loss_cm,
-    },
-    {
-      key: 'bd',
-      label: netNames.bd,
-      hasPingKey: 'ping_bd' in server,
-      pingRaw: server.ping_bd,
-      lossRaw: server.loss_bd,
-    },
-  ]
-
   const out: LiveCarrierSummary[] = []
-  for (const spec of specs) {
-    const ping = parsePingScalar(spec.pingRaw, spec.hasPingKey)
+  for (const key of ALL_CARRIER_KEYS) {
+    const pingKey = PING_SCALAR_KEY[key]
+    const lossKey = LOSS_SCALAR_KEY[key]
+    const ping = parsePingScalar(server[pingKey], pingKey in server)
     if (ping.kind === 'disabled') continue
     if (ping.kind !== 'ok' && ping.kind !== 'timeout') continue
-    const loss = parseLossScalar(spec.lossRaw)
+    const loss = parseLossScalar(server[lossKey])
     out.push({
-      key: spec.key,
-      label: spec.label,
+      key,
+      label: resolveCarrierLabel(key, netNames),
       ping,
       loss,
     })
@@ -300,60 +337,71 @@ export function buildLiveCarriers(
   return out
 }
 
+// 极简横条最多显示 4 路：超过 4 路时优先保留异常（超时/丢包）线路，其余折叠为 +N
+export function selectCompactCarriers(
+  carriers: LiveCarrierSummary[],
+  maxVisible = 4
+): { visible: LiveCarrierSummary[]; hiddenCount: number } {
+  if (carriers.length <= maxVisible) {
+    return { visible: carriers, hiddenCount: 0 }
+  }
+  const abnormal: LiveCarrierSummary[] = []
+  const normal: LiveCarrierSummary[] = []
+  for (const c of carriers) {
+    if (c.ping.kind === 'timeout' || (c.loss !== null && c.loss > 0)) {
+      abnormal.push(c)
+    } else {
+      normal.push(c)
+    }
+  }
+  const visible = [...abnormal, ...normal].slice(0, maxVisible)
+  return { visible, hiddenCount: carriers.length - visible.length }
+}
+
+function hasCarrierHistory(
+  points: PingPoint[] | undefined,
+  key: CarrierKey
+): boolean {
+  if (!points || points.length === 0) return false
+  for (const p of points) {
+    const v = p?.[key]
+    if (typeof v === 'number' && Number.isFinite(v) && v >= 0) return true
+  }
+  return false
+}
+
 export function buildServerCarriers(
   server: Server,
-  netNames: { ct: string; cu: string; cm: string; bd: string },
+  netNames?: NetNames,
   options?: { bucketCount?: number; windowHours?: number }
 ): CarrierSummary[] {
-  const specs: {
-    key: CarrierKey
-    label: string
-    hasPingKey: boolean
-    pingRaw: unknown
-    lossRaw: unknown
-  }[] = [
-    {
-      key: 'ct',
-      label: netNames.ct,
-      hasPingKey: 'ping_ct' in server,
-      pingRaw: server.ping_ct,
-      lossRaw: server.loss_ct,
-    },
-    {
-      key: 'cu',
-      label: netNames.cu,
-      hasPingKey: 'ping_cu' in server,
-      pingRaw: server.ping_cu,
-      lossRaw: server.loss_cu,
-    },
-    {
-      key: 'cm',
-      label: netNames.cm,
-      hasPingKey: 'ping_cm' in server,
-      pingRaw: server.ping_cm,
-      lossRaw: server.loss_cm,
-    },
-    {
-      key: 'bd',
-      label: netNames.bd,
-      hasPingKey: 'ping_bd' in server,
-      pingRaw: server.ping_bd,
-      lossRaw: server.loss_bd,
-    },
-  ]
-
   const out: CarrierSummary[] = []
-  for (const spec of specs) {
-    const ping = parsePingScalar(spec.pingRaw, spec.hasPingKey)
+  for (const key of ALL_CARRIER_KEYS) {
+    const pingKey = PING_SCALAR_KEY[key]
+    const lossKey = LOSS_SCALAR_KEY[key]
+    const ping = parsePingScalar(server[pingKey], pingKey in server)
     // ping_<carrier> === false 表示该节点禁用了此线路探测，自动隐藏
     if (ping.kind === 'disabled') continue
-    const loss = parseLossScalar(spec.lossRaw)
+    const loss = parseLossScalar(server[lossKey])
+
+    // 扩展节点 node_1..4 若既无实时标量也无历史样本，不占空位
+    const isExtra = key.startsWith('node_')
+    if (
+      isExtra &&
+      ping.kind === 'none' &&
+      loss === null &&
+      !hasCarrierHistory(server.ping, key) &&
+      !hasCarrierHistory(server.loss, key)
+    ) {
+      continue
+    }
+
     out.push({
-      key: spec.key,
-      label: spec.label,
+      key,
+      label: resolveCarrierLabel(key, netNames),
       ping,
       loss,
-      buckets: buildCarrierBuckets(server.ping, server.loss, spec.key, {
+      buckets: buildCarrierBuckets(server.ping, server.loss, key, {
         ...options,
         livePing: ping.value,
         liveLoss: loss,

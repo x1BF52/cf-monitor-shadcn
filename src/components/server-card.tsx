@@ -27,6 +27,7 @@ import {
   trafficUsedBytes,
   usedPercent,
 } from '@/lib/format'
+import type { NetNames } from '@/lib/three-net'
 import type { Server } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
@@ -94,7 +95,7 @@ function ServerCardBase({
   latencyWindow?: { points: number; hours: number }
   variant?: 'grid' | 'ring'
   cardStyle?: 'default' | 'shine' | 'neon'
-  netNames?: { ct: string; cu: string; cm: string; bd: string }
+  netNames?: NetNames
 }) {
   const cpu =
     typeof server.cpu === 'number' && Number.isFinite(server.cpu)

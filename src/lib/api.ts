@@ -1,22 +1,86 @@
+import {
+  normalizeHistoryPoints,
+  normalizeServer,
+  normalizeServersResponse,
+} from './protocol.ts'
 import type {
   ApiConfig,
   HistoryPoint,
   Server,
   ServersResponse,
-} from './types'
+} from './types.ts'
 
 const DEFAULT_TIMEOUT_MS = 15_000
 
+// 与 CF-Server-Monitor 官方前端保持一致的鉴权与 Turnstile 凭证键名
+const JWT_STORAGE_KEY = 'jwt_token'
+const TURNSTILE_TOKEN_KEY = 'turnstile_token'
+const TURNSTILE_VERIFIED_KEY = 'turnstile_verified'
+
+function readStorage(key: string): string {
+  try {
+    if (typeof localStorage === 'undefined') return ''
+    return localStorage.getItem(key) || ''
+  } catch {
+    return ''
+  }
+}
+
+function removeStorage(key: string) {
+  try {
+    if (typeof localStorage === 'undefined') return
+    localStorage.removeItem(key)
+  } catch {
+    /* ignore */
+  }
+}
+
+export function getStoredJwtToken(): string {
+  return readStorage(JWT_STORAGE_KEY).trim()
+}
+
+export function clearStoredAuth(): void {
+  removeStorage(JWT_STORAGE_KEY)
+}
+
+export function clearStoredTurnstile(): void {
+  removeStorage(TURNSTILE_TOKEN_KEY)
+  removeStorage(TURNSTILE_VERIFIED_KEY)
+}
+
+function buildAuthHeaders(): Record<string, string> {
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  const jwt = getStoredJwtToken()
+  if (jwt) {
+    headers.Authorization = `Bearer ${jwt}`
+  }
+  const turnstileToken = readStorage(TURNSTILE_TOKEN_KEY).trim()
+  if (turnstileToken) {
+    headers['X-Turnstile-Token'] = turnstileToken
+  }
+  const turnstileVerified = readStorage(TURNSTILE_VERIFIED_KEY).trim()
+  if (turnstileVerified) {
+    headers['X-Turnstile-Verified'] = turnstileVerified
+  }
+  return headers
+}
+
 // 同源部署时 API Base = 当前 origin；
 // 跨域 / 静态托管时通过 <meta name="apiBase" content="https://..."> 指定（支持逗号分隔多地址故障切换）。
-export function resolveApiBases(metaContent?: string, fallbackOrigin?: string): string[] {
+export function resolveApiBases(
+  metaContent?: string,
+  fallbackOrigin?: string
+): string[] {
   const origin =
     fallbackOrigin ??
-    (typeof window !== 'undefined' ? window.location.origin : 'http://127.0.0.1:8787')
+    (typeof window !== 'undefined'
+      ? window.location.origin
+      : 'http://127.0.0.1:8787')
   const meta =
     metaContent ??
     (typeof document !== 'undefined'
-      ? document.querySelector('meta[name="apiBase"]')?.getAttribute('content') || ''
+      ? document.querySelector('meta[name="apiBase"]')?.getAttribute('content') ||
+        ''
       : '')
   const parsed = meta
     .split(',')
@@ -59,6 +123,10 @@ export function adminUrl(base: string = activeBase): string {
 export function wsUrl(path: string, base: string = activeBase): string {
   const url = new URL(apiUrl(path, base))
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+  const jwt = getStoredJwtToken()
+  if (jwt && !url.searchParams.has('token')) {
+    url.searchParams.set('token', jwt)
+  }
   return url.toString()
 }
 
@@ -67,7 +135,7 @@ interface FetchOptions {
   timeoutMs?: number
 }
 
-class HttpStatusError extends Error {
+export class HttpStatusError extends Error {
   status: number
   constructor(message: string, status: number) {
     super(message)
@@ -76,10 +144,20 @@ class HttpStatusError extends Error {
   }
 }
 
-async function fetchWithTimeout(
+export function isAuthError(err: unknown): boolean {
+  return err instanceof HttpStatusError && err.status === 401
+}
+
+export function isForbiddenError(err: unknown): boolean {
+  return err instanceof HttpStatusError && err.status === 403
+}
+
+// 超时保护覆盖完整的 fetch + 响应体 JSON 读取阶段，防止慢响应体悬挂
+async function fetchJsonWithTimeout<T>(
   url: string,
+  path: string,
   options: FetchOptions = {}
-): Promise<Response> {
+): Promise<T> {
   const { signal, timeoutMs = DEFAULT_TIMEOUT_MS } = options
   const controller = new AbortController()
   const onAbort = () => controller.abort(signal?.reason)
@@ -97,11 +175,20 @@ async function fetchWithTimeout(
   }, timeoutMs)
 
   try {
-    return await fetch(url, {
-      headers: { Accept: 'application/json' },
+    const res = await fetch(url, {
+      headers: buildAuthHeaders(),
       cache: 'no-store',
       signal: controller.signal,
     })
+    if (!res.ok) {
+      if (res.status === 401) {
+        clearStoredAuth()
+      } else if (res.status === 403) {
+        clearStoredTurnstile()
+      }
+      throw new HttpStatusError(`GET ${path} failed: ${res.status}`, res.status)
+    }
+    return (await res.json()) as T
   } finally {
     clearTimeout(timer)
     signal?.removeEventListener('abort', onAbort)
@@ -120,21 +207,13 @@ async function getJson<T>(
   let lastError: Error | null = null
   for (const base of candidates) {
     try {
-      const res = await fetchWithTimeout(apiUrl(path, base), options)
-      if (!res.ok) {
-        const err = new HttpStatusError(
-          `GET ${path} failed: ${res.status}`,
-          res.status
-        )
-        // 4xx 通常是权限/参数问题，无需切备用源
-        if (res.status >= 400 && res.status < 500) {
-          throw err
-        }
-        lastError = err
-        continue
-      }
+      const data = await fetchJsonWithTimeout<T>(
+        apiUrl(path, base),
+        path,
+        options
+      )
       activeBase = base
-      return (await res.json()) as T
+      return data
     } catch (err) {
       if (options.signal?.aborted) {
         throw err
@@ -152,18 +231,22 @@ async function getJson<T>(
 export const fetchConfig = (options?: FetchOptions) =>
   getJson<ApiConfig>('/api/config', options)
 
-export const fetchServers = (options?: FetchOptions) =>
-  getJson<ServersResponse>('/api/servers', options)
+export const fetchServers = async (options?: FetchOptions) =>
+  normalizeServersResponse(await getJson<ServersResponse>('/api/servers', options))
 
-export const fetchServer = (id: string, options?: FetchOptions) =>
-  getJson<Server>(`/api/server?id=${encodeURIComponent(id)}`, options)
+export const fetchServer = async (id: string, options?: FetchOptions) =>
+  normalizeServer(
+    await getJson<Server>(`/api/server?id=${encodeURIComponent(id)}`, options)
+  )
 
-export const fetchHistory = (
+export const fetchHistory = async (
   id: string,
   hours: number,
   options?: FetchOptions
 ) =>
-  getJson<HistoryPoint[]>(
-    `/api/history/all?id=${encodeURIComponent(id)}&hours=${hours}`,
-    options
+  normalizeHistoryPoints(
+    await getJson<HistoryPoint[]>(
+      `/api/history/all?id=${encodeURIComponent(id)}&hours=${hours}`,
+      options
+    )
   )

@@ -12,10 +12,14 @@ export interface DiskIo {
 
 export interface PingPoint {
   ts: number
-  ct?: number | boolean
-  cu?: number | boolean
-  cm?: number | boolean
-  bd?: number | boolean
+  ct?: number | boolean | null
+  cu?: number | boolean | null
+  cm?: number | boolean | null
+  bd?: number | boolean | null
+  node_1?: number | boolean | null
+  node_2?: number | boolean | null
+  node_3?: number | boolean | null
+  node_4?: number | boolean | null
 }
 
 export interface Server {
@@ -58,25 +62,33 @@ export interface Server {
   // 硬件 / 系统
   cpu_cores?: number
   cpu_info?: string
-  gpu_info?: string
+  gpu_info?: string | unknown[]
   arch?: string
   os?: string
   kernel_version?: string
   agent_version?: string
-  boot_time?: number
+  boot_time?: number | string
   ip_v4?: number | string
   ip_v6?: number | string
-  // Ping
+  // Ping & 扩展探测（最多 8 路）
   ping?: PingPoint[]
   loss?: PingPoint[]
   ping_ct?: number | boolean | null
   ping_cu?: number | boolean | null
   ping_cm?: number | boolean | null
   ping_bd?: number | boolean | null
+  ping_node_1?: number | boolean | null
+  ping_node_2?: number | boolean | null
+  ping_node_3?: number | boolean | null
+  ping_node_4?: number | boolean | null
   loss_ct?: number | boolean | null
   loss_cu?: number | boolean | null
   loss_cm?: number | boolean | null
   loss_bd?: number | boolean | null
+  loss_node_1?: number | boolean | null
+  loss_node_2?: number | boolean | null
+  loss_node_3?: number | boolean | null
+  loss_node_4?: number | boolean | null
   // 状态
   last_updated?: number
   timestamp?: number
@@ -101,15 +113,20 @@ export interface ServersResponse {
 }
 
 export interface SysConfig {
-  show_price?: boolean
-  show_expire?: boolean
-  show_tf?: boolean
-  show_three_net_details?: boolean
+  show_price?: boolean | number | string
+  show_expire?: boolean | number | string
+  show_tf?: boolean | number | string
+  show_three_net_details?: boolean | number | string
   custom_ct_name?: string
   custom_cu_name?: string
   custom_cm_name?: string
   custom_bd_name?: string
+  node_1_name?: string
+  node_2_name?: string
+  node_3_name?: string
+  node_4_name?: string
   display_mode?: string
+  latency_window?: { points: number; hours: number }
 }
 
 export interface Sample {
@@ -129,7 +146,7 @@ export interface ReportUpdate {
 export interface HistoryPoint {
   timestamp: number
   cpu?: number
-  gpu_info?: string
+  gpu_info?: string | unknown[]
   ram_total?: number
   ram_used?: number
   disk_total?: number
@@ -149,10 +166,18 @@ export interface HistoryPoint {
   ping_cu?: number | boolean | null
   ping_cm?: number | boolean | null
   ping_bd?: number | boolean | null
+  ping_node_1?: number | boolean | null
+  ping_node_2?: number | boolean | null
+  ping_node_3?: number | boolean | null
+  ping_node_4?: number | boolean | null
   loss_ct?: number | boolean | null
   loss_cu?: number | boolean | null
   loss_cm?: number | boolean | null
   loss_bd?: number | boolean | null
+  loss_node_1?: number | boolean | null
+  loss_node_2?: number | boolean | null
+  loss_node_3?: number | boolean | null
+  loss_node_4?: number | boolean | null
 }
 
 export interface ApiConfig {
@@ -168,6 +193,10 @@ export interface ApiConfig {
   custom_cu_name: string
   custom_cm_name: string
   custom_bd_name: string
+  node_1_name?: string
+  node_2_name?: string
+  node_3_name?: string
+  node_4_name?: string
   site_title: string
   display_mode: string
   preferred_theme: string

@@ -10,6 +10,7 @@ import {
 import * as React from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 
+import { AccessGate } from '@/components/access-gate'
 import { DetailSkeleton } from '@/components/detail-skeleton'
 import { Footer } from '@/components/footer'
 import { HistoryChart } from '@/components/history-chart'
@@ -138,13 +139,25 @@ export function ServerDetail() {
 function ServerDetailContent({ id }: { id: string }) {
   const navigate = useNavigate()
   const location = useLocation()
-  const { config, ensureSysConfig, visibility, netNames, rates } = useApp()
+  const {
+    config,
+    retryConfig,
+    accessState,
+    markAuthRequired,
+    markVerificationRequired,
+    ensureSysConfig,
+    visibility,
+    netNames,
+    rates,
+  } = useApp()
   const now = useNow(15_000)
 
   // 直接访问/刷新详情页时确保全局展示策略（sysConfig）已拉取，避免绕过后台隐藏项
   React.useEffect(() => {
-    ensureSysConfig()
-  }, [ensureSysConfig])
+    if (accessState === 'ready') {
+      ensureSysConfig()
+    }
+  }, [accessState, ensureSysConfig])
 
   const {
     server,
@@ -156,9 +169,17 @@ function ServerDetailContent({ id }: { id: string }) {
     historyFetchedAt,
     hours,
     setHours,
+    connection,
+    reconnect,
     retryServer,
     retryHistory,
-  } = useServerDetail(id, 1)
+  } = useServerDetail(id, {
+    initialHours: 1,
+    wsTimeoutMinutes: config?.frontend_ws_timeout_minutes ?? 0,
+    enabled: accessState === 'ready',
+    onAuthError: markAuthRequired,
+    onForbiddenError: markVerificationRequired,
+  })
 
   const handleBack = React.useCallback(() => {
     const state = location.state as { fromDashboard?: boolean } | null
@@ -169,7 +190,9 @@ function ServerDetailContent({ id }: { id: string }) {
     }
   }, [location.state, navigate])
 
-  const online = server ? isOnline(server, now) : false
+  const statusClock =
+    connection === 'paused' && server?.last_updated ? server.last_updated : now
+  const online = server ? isOnline(server, statusClock) : false
   const expectedIntervalMs =
     server?.report_interval && server.report_interval > 0
       ? server.report_interval * 1000
@@ -204,6 +227,41 @@ function ServerDetailContent({ id }: { id: string }) {
     if (!server || !visibility.showThreeNet) return []
     return buildLiveCarriers(server, netNames)
   }, [server, visibility.showThreeNet, netNames])
+
+  if (
+    accessState === 'login-required' ||
+    accessState === 'verification-required'
+  ) {
+    return (
+      <div className="mx-auto w-full max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6 lg:px-8">
+        <header className="mb-4 flex items-center justify-between gap-2 py-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="-ml-2 h-8 gap-1.5 px-2 text-muted-foreground hover:text-foreground"
+            onClick={handleBack}
+          >
+            <ArrowLeft className="size-4" />
+            <span>返回</span>
+          </Button>
+          <HeaderActions />
+        </header>
+        <AccessGate mode={accessState} onRetry={retryConfig} />
+        <Footer
+          version={config?.version}
+          text={
+            typeof config?.theme_options?.footer === 'string'
+              ? config.theme_options.footer
+              : ''
+          }
+        />
+      </div>
+    )
+  }
+
+  if (accessState === 'checking') {
+    return <DetailSkeleton />
+  }
 
   if (!server) {
     if (serverError) {
@@ -346,6 +404,18 @@ function ServerDetailContent({ id }: { id: string }) {
               <span>{part}</span>
             </React.Fragment>
           ))}
+          {connection === 'paused' && (
+            <>
+              <span aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={reconnect}
+                className="text-primary underline-offset-4 hover:underline"
+              >
+                实时已暂停，点击恢复
+              </button>
+            </>
+          )}
         </div>
       </section>
 

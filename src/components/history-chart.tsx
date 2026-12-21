@@ -12,7 +12,13 @@ import {
 } from '@/components/ui/chart'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import type { NetNames } from '@/hooks/use-app'
+import {
+  ALL_CARRIER_KEYS,
+  CARRIER_COLORS,
+  resolveCarrierLabel,
+  type CarrierKey,
+  type NetNames,
+} from '@/lib/three-net'
 import {
   buildBinarySpeedTicks,
   downsampleMultiSeries,
@@ -48,25 +54,37 @@ const DEFAULT_NET_NAMES: NetNames = {
   cu: '联通',
   cm: '移动',
   bd: 'BGP',
+  node_1: 'Node 1',
+  node_2: 'Node 2',
+  node_3: 'Node 3',
+  node_4: 'Node 4',
 }
 
-type NetKey = 'ct' | 'cu' | 'cm' | 'bd'
-const NETS: NetKey[] = ['ct', 'cu', 'cm', 'bd']
-const LOSS_KEY: Record<NetKey, 'lct' | 'lcu' | 'lcm' | 'lbd'> = {
+type NetKey = CarrierKey
+type LossSeriesKey =
+  | 'lct'
+  | 'lcu'
+  | 'lcm'
+  | 'lbd'
+  | 'lnode_1'
+  | 'lnode_2'
+  | 'lnode_3'
+  | 'lnode_4'
+
+const NETS: readonly NetKey[] = ALL_CARRIER_KEYS
+const LOSS_KEY: Record<NetKey, LossSeriesKey> = {
   ct: 'lct',
   cu: 'lcu',
   cm: 'lcm',
   bd: 'lbd',
+  node_1: 'lnode_1',
+  node_2: 'lnode_2',
+  node_3: 'lnode_3',
+  node_4: 'lnode_4',
 }
 
 function netColor(key: NetKey): string {
-  return key === 'ct'
-    ? 'var(--network-ct)'
-    : key === 'cu'
-      ? 'var(--network-cu)'
-      : key === 'cm'
-        ? 'var(--network-cm)'
-        : 'var(--network-bgp)'
+  return CARRIER_COLORS[key]
 }
 
 function singleMetricColor(metric: MetricKey): string {
@@ -144,10 +162,18 @@ interface ChartRow {
   cu: number | null
   cm: number | null
   bd: number | null
+  node_1: number | null
+  node_2: number | null
+  node_3: number | null
+  node_4: number | null
   lct: number | null
   lcu: number | null
   lcm: number | null
   lbd: number | null
+  lnode_1: number | null
+  lnode_2: number | null
+  lnode_3: number | null
+  lnode_4: number | null
 }
 
 function makeGapRow(t: number): ChartRow {
@@ -162,10 +188,18 @@ function makeGapRow(t: number): ChartRow {
     cu: null,
     cm: null,
     bd: null,
+    node_1: null,
+    node_2: null,
+    node_3: null,
+    node_4: null,
     lct: null,
     lcu: null,
     lcm: null,
     lbd: null,
+    lnode_1: null,
+    lnode_2: null,
+    lnode_3: null,
+    lnode_4: null,
   }
 }
 
@@ -180,10 +214,18 @@ function isGapRow(row: ChartRow): boolean {
     row.cu === null &&
     row.cm === null &&
     row.bd === null &&
+    row.node_1 === null &&
+    row.node_2 === null &&
+    row.node_3 === null &&
+    row.node_4 === null &&
     row.lct === null &&
     row.lcu === null &&
     row.lcm === null &&
-    row.lbd === null
+    row.lbd === null &&
+    row.lnode_1 === null &&
+    row.lnode_2 === null &&
+    row.lnode_3 === null &&
+    row.lnode_4 === null
   )
 }
 
@@ -273,10 +315,18 @@ function HistoryChartBase({
           cu: finiteOrNull(row.ping_cu),
           cm: finiteOrNull(row.ping_cm),
           bd: finiteOrNull(row.ping_bd),
+          node_1: finiteOrNull(row.ping_node_1),
+          node_2: finiteOrNull(row.ping_node_2),
+          node_3: finiteOrNull(row.ping_node_3),
+          node_4: finiteOrNull(row.ping_node_4),
           lct: finiteOrNull(row.loss_ct),
           lcu: finiteOrNull(row.loss_cu),
           lcm: finiteOrNull(row.loss_cm),
           lbd: finiteOrNull(row.loss_bd),
+          lnode_1: finiteOrNull(row.loss_node_1),
+          lnode_2: finiteOrNull(row.loss_node_2),
+          lnode_3: finiteOrNull(row.loss_node_3),
+          lnode_4: finiteOrNull(row.loss_node_4),
         }
       })
   }, [history])
@@ -343,7 +393,7 @@ function HistoryChartBase({
             return [
               k,
               {
-                label: netNames[net],
+                label: resolveCarrierLabel(net, netNames),
                 color: netColor(net),
               },
             ]
@@ -382,6 +432,10 @@ function HistoryChartBase({
       cu: { sum: 0, count: 0, max: 0 },
       cm: { sum: 0, count: 0, max: 0 },
       bd: { sum: 0, count: 0, max: 0 },
+      node_1: { sum: 0, count: 0, max: 0 },
+      node_2: { sum: 0, count: 0, max: 0 },
+      node_3: { sum: 0, count: 0, max: 0 },
+      node_4: { sum: 0, count: 0, max: 0 },
     }
 
     for (const row of rawData) {
@@ -415,7 +469,7 @@ function HistoryChartBase({
             st.sum += v
             st.count += 1
             if (metric === 'loss' && v > lossMax) lossMax = v
-            pushTopN(peaks, { t: row.t, v, tag: netNames[net] })
+            pushTopN(peaks, { t: row.t, v, tag: resolveCarrierLabel(net, netNames) })
           }
         }
       }
@@ -426,7 +480,7 @@ function HistoryChartBase({
       const st = lineStats[net]
       return {
         key: net,
-        label: netNames[net],
+        label: resolveCarrierLabel(net, netNames),
         color: netColor(net),
         count: st.count,
         avg: st.count > 0 ? st.sum / st.count : 0,

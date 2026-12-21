@@ -1,20 +1,7 @@
 import * as React from 'react'
 
+import { ALL_CARRIER_KEYS, CARRIER_COLORS } from '@/lib/three-net'
 import type { PingPoint } from '@/lib/types'
-
-export const PING_NET_COLORS = {
-  ct: 'var(--network-ct)',
-  cu: 'var(--network-cu)',
-  cm: 'var(--network-cm)',
-  bd: 'var(--network-bgp)',
-} as const
-
-const NETS = [
-  { key: 'ct', color: PING_NET_COLORS.ct },
-  { key: 'cu', color: PING_NET_COLORS.cu },
-  { key: 'cm', color: PING_NET_COLORS.cm },
-  { key: 'bd', color: PING_NET_COLORS.bd },
-] as const
 
 function medianInterval(points: PingPoint[]): number {
   if (points.length < 2) return 0
@@ -42,8 +29,8 @@ function PingSparklineBase({ points }: { points?: PingPoint[] }) {
   let min = Infinity
   let max = -Infinity
   for (const p of data) {
-    for (const net of NETS) {
-      const v = p[net.key]
+    for (const key of ALL_CARRIER_KEYS) {
+      const v = p[key]
       if (typeof v === 'number' && Number.isFinite(v)) {
         if (v < min) min = v
         if (v > max) max = v
@@ -71,9 +58,10 @@ function PingSparklineBase({ points }: { points?: PingPoint[] }) {
       preserveAspectRatio="none"
       className="h-7 w-full"
       role="img"
-      aria-label="三网延迟走势"
+      aria-label="线路延迟走势"
     >
-      {NETS.map(({ key, color }) => {
+      {ALL_CARRIER_KEYS.map((key) => {
+        const color = CARRIER_COLORS[key]
         const paths: string[] = []
         let d = ''
         let prevTs: number | null = null

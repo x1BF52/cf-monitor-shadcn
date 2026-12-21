@@ -1,4 +1,4 @@
-import type { Sample, Server, WsBatchUpdate } from './types'
+import type { Sample, Server, WsBatchUpdate } from './types.ts'
 
 const NUMERIC_METRIC_KEYS = [
   'cpu',
@@ -26,10 +26,18 @@ const PING_METRIC_KEYS = [
   'ping_cu',
   'ping_cm',
   'ping_bd',
+  'ping_node_1',
+  'ping_node_2',
+  'ping_node_3',
+  'ping_node_4',
   'loss_ct',
   'loss_cu',
   'loss_cm',
   'loss_bd',
+  'loss_node_1',
+  'loss_node_2',
+  'loss_node_3',
+  'loss_node_4',
 ] as const
 
 const DYNAMIC_METRIC_KEYS: readonly (keyof Server)[] = [
@@ -58,10 +66,18 @@ const DYNAMIC_METRIC_KEYS: readonly (keyof Server)[] = [
   'ping_cu',
   'ping_cm',
   'ping_bd',
+  'ping_node_1',
+  'ping_node_2',
+  'ping_node_3',
+  'ping_node_4',
   'loss_ct',
   'loss_cu',
   'loss_cm',
   'loss_bd',
+  'loss_node_1',
+  'loss_node_2',
+  'loss_node_3',
+  'loss_node_4',
   'last_updated',
 ]
 
@@ -172,7 +188,8 @@ export function applySampleIfNewer(
     typeof patch.timestamp === 'number' && patch.timestamp > 0
       ? patch.timestamp
       : null
-  const sampleTs = explicitTs ?? patchTs ?? (fallbackNow && fallbackNow > 0 ? fallbackNow : null)
+  const sampleTs =
+    explicitTs ?? patchTs ?? (fallbackNow && fallbackNow > 0 ? fallbackNow : null)
   if (sampleTs === null) {
     return { server, changed: false }
   }

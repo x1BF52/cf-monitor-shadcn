@@ -1,15 +1,17 @@
 import * as React from 'react'
 import { createPortal } from 'react-dom'
 
-import { PING_NET_COLORS, PingSparkline } from '@/components/ping-sparkline'
+import { PingSparkline } from '@/components/ping-sparkline'
 import type { PingStyle } from '@/lib/preferences'
 import {
   buildServerCarriers,
+  CARRIER_COLORS,
   formatBucketTime,
   latencyTextLevel,
   lossLevel,
   type CarrierBucket,
   type HealthLevel,
+  type NetNames,
 } from '@/lib/three-net'
 import type { Server } from '@/lib/types'
 import { cn } from '@/lib/utils'
@@ -66,7 +68,7 @@ function ThreeNetPanelBase({
   latencyWindow,
 }: {
   server: Server
-  netNames: { ct: string; cu: string; cm: string; bd: string }
+  netNames: NetNames
   style?: PingStyle
   latencyWindow?: { points: number; hours: number }
 }) {
@@ -123,7 +125,7 @@ function ThreeNetPanelBase({
         <div
           className="grid gap-2"
           style={{
-            gridTemplateColumns: `repeat(${carriers.length}, minmax(0, 1fr))`,
+            gridTemplateColumns: `repeat(${Math.min(carriers.length, 4)}, minmax(0, 1fr))`,
           }}
         >
           {carriers.map((c) => (
@@ -131,7 +133,7 @@ function ThreeNetPanelBase({
               <div className="flex items-center justify-center gap-1 text-[11px] text-muted-foreground">
                 <span
                   className="inline-block size-1.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: PING_NET_COLORS[c.key] }}
+                  style={{ backgroundColor: CARRIER_COLORS[c.key] }}
                   aria-hidden="true"
                 />
                 <span className="truncate">{c.label}</span>

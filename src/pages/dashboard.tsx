@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import * as React from 'react'
 
+import { AccessGate } from '@/components/access-gate'
 import { DashboardSkeleton } from '@/components/dashboard-skeleton'
 import { Footer } from '@/components/footer'
 import { ServerCard } from '@/components/server-card'
@@ -39,6 +40,9 @@ export function Dashboard() {
     config,
     configError,
     retryConfig,
+    accessState,
+    markAuthRequired,
+    markVerificationRequired,
     setSysConfig,
     visibility,
     netNames,
@@ -54,7 +58,13 @@ export function Dashboard() {
     connection,
     lastSyncAt,
     reconnect,
-  } = useServers(config?.frontend_ws_timeout_minutes ?? 0, setSysConfig)
+  } = useServers({
+    wsTimeoutMinutes: config?.frontend_ws_timeout_minutes ?? 0,
+    enabled: accessState === 'ready',
+    onSysConfig: setSysConfig,
+    onAuthError: markAuthRequired,
+    onForbiddenError: markVerificationRequired,
+  })
 
   const now = useNow(15_000)
   const {
@@ -229,11 +239,39 @@ export function Dashboard() {
     return Object.entries(regionStats).sort((a, b) => b[1] - a[1])
   }, [servers, regionStats])
 
-  const siteTitle = config?.site_title || 'Cloudflare Server Monitor'
+  const siteTitle = config?.site_title || 'Not Nezha'
   const showRegionDropdown = regions.length > 5
 
+  // 私有站未登录或需人机验证时，呈现极简门禁而不请求受限数据
+  if (
+    accessState === 'login-required' ||
+    accessState === 'verification-required'
+  ) {
+    return (
+      <div className="mx-auto w-full max-w-6xl px-3.5 py-4 sm:px-6 sm:py-6 lg:px-8">
+        <SiteHeader
+          leading={
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground sm:size-9">
+              <Globe className="size-4" />
+            </div>
+          }
+          title={siteTitle}
+        />
+        <AccessGate mode={accessState} onRetry={retryConfig} />
+        <Footer
+          version={config?.version}
+          text={
+            typeof config?.theme_options?.footer === 'string'
+              ? config.theme_options.footer
+              : ''
+          }
+        />
+      </div>
+    )
+  }
+
   // 仅在节点列表首次加载中且无错误时展示整页骨架屏（配置失败不再阻塞首页）
-  if (loading && !error) {
+  if ((accessState === 'checking' || loading) && !error) {
     return <DashboardSkeleton view={view} />
   }
 
