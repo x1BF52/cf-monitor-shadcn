@@ -5,53 +5,60 @@ const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'] as const
 const SPEED_UNITS = ['B/s', 'KB/s', 'MB/s', 'GB/s', 'TB/s'] as const
 const MS_PER_DAY = 24 * 60 * 60 * 1000
 
-export function formatBytes(bytes?: number, decimals = 1): string {
-  if (bytes === undefined || bytes === null || !Number.isFinite(bytes)) return '-'
-  if (bytes <= 0) return '0 B'
-  const rawIdx = Math.floor(Math.log(bytes) / Math.log(1024))
+function toFiniteNumber(value: unknown): number | null {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : null
+  }
+  if (typeof value === 'string' && value.trim() !== '') {
+    const n = Number(value)
+    return Number.isFinite(n) ? n : null
+  }
+  return null
+}
+
+export function formatBytes(bytes?: number | string, decimals = 1): string {
+  const n = toFiniteNumber(bytes)
+  if (n === null) return '-'
+  if (n <= 0) return '0 B'
+  const rawIdx = Math.floor(Math.log(n) / Math.log(1024))
   const i = Math.max(0, Math.min(rawIdx, BYTE_UNITS.length - 1))
   const unit = BYTE_UNITS[i] ?? 'B'
   if (i === 0) {
-    return `${bytes < 1 ? Number(bytes.toFixed(2)) : Math.round(bytes)} ${unit}`
+    return `${n < 1 ? Number(n.toFixed(2)) : Math.round(n)} ${unit}`
   }
-  return `${(bytes / Math.pow(1024, i)).toFixed(decimals)} ${unit}`
+  return `${(n / Math.pow(1024, i)).toFixed(decimals)} ${unit}`
 }
 
-export function formatMB(mb?: number, decimals = 1): string {
-  if (mb === undefined || mb === null || !Number.isFinite(mb)) return '-'
-  return formatBytes(mb * 1024 * 1024, decimals)
+export function formatMB(mb?: number | string, decimals = 1): string {
+  const n = toFiniteNumber(mb)
+  if (n === null) return '-'
+  return formatBytes(n * 1024 * 1024, decimals)
 }
 
-export function formatSpeed(bytesPerSec?: number): string {
-  if (
-    bytesPerSec === undefined ||
-    bytesPerSec === null ||
-    !Number.isFinite(bytesPerSec)
-  ) {
-    return '-'
-  }
-  if (bytesPerSec <= 0) return '0 B/s'
-  const rawIdx = Math.floor(Math.log(Math.max(bytesPerSec, 1)) / Math.log(1024))
+export function formatSpeed(bytesPerSec?: number | string): string {
+  const n = toFiniteNumber(bytesPerSec)
+  if (n === null) return '-'
+  if (n <= 0) return '0 B/s'
+  const rawIdx = Math.floor(Math.log(Math.max(n, 1)) / Math.log(1024))
   const i = Math.max(0, Math.min(rawIdx, SPEED_UNITS.length - 1))
   const unit = SPEED_UNITS[i] ?? 'B/s'
-  const value = bytesPerSec / Math.pow(1024, i)
+  const value = n / Math.pow(1024, i)
   if (i === 0) {
-    return `${bytesPerSec < 1 ? Number(bytesPerSec.toFixed(1)) : Math.round(bytesPerSec)} ${unit}`
+    return `${n < 1 ? Number(n.toFixed(1)) : Math.round(n)} ${unit}`
   }
   return `${value.toFixed(1)} ${unit}`
 }
 
-export function usedPercent(used?: number, total?: number): number {
-  if (
-    used === undefined ||
-    total === undefined ||
-    !Number.isFinite(used) ||
-    !Number.isFinite(total) ||
-    total <= 0
-  ) {
+export function usedPercent(
+  used?: number | string,
+  total?: number | string
+): number {
+  const u = toFiniteNumber(used)
+  const t = toFiniteNumber(total)
+  if (u === null || t === null || t <= 0) {
     return 0
   }
-  return Math.min(100, Math.max(0, (used / total) * 100))
+  return Math.min(100, Math.max(0, (u / t) * 100))
 }
 
 export function formatPercentSmart(
@@ -66,9 +73,15 @@ export function formatPercentSmart(
   return `${Math.round(percent)}%`
 }
 
-export function formatUptime(bootTime?: number, now = Date.now()): string {
-  if (!bootTime || !Number.isFinite(bootTime)) return '-'
-  const seconds = Math.floor((now - bootTime) / 1000)
+export function formatUptime(
+  bootTime?: number | string,
+  now = Date.now()
+): string {
+  const bt = toFiniteNumber(bootTime)
+  if (bt === null || bt <= 0) return '-'
+  // 兼容秒级与毫秒级时间戳
+  const bootMs = bt < 1e12 ? bt * 1000 : bt
+  const seconds = Math.floor((now - bootMs) / 1000)
   if (seconds <= 0) return '-'
   const days = Math.floor(seconds / 86400)
   const hours = Math.floor((seconds % 86400) / 3600)
@@ -78,9 +91,10 @@ export function formatUptime(bootTime?: number, now = Date.now()): string {
   return `${minutes}分钟`
 }
 
-export function timeAgo(ts?: number, now = Date.now()): string {
-  if (!ts || !Number.isFinite(ts)) return '-'
-  const diff = now - ts
+export function timeAgo(ts?: number | string, now = Date.now()): string {
+  const t = toFiniteNumber(ts)
+  if (t === null || t <= 0) return '-'
+  const diff = now - t
   if (diff < 0) return '刚刚'
   const seconds = Math.floor(diff / 1000)
   if (seconds < 5) return '刚刚'
@@ -95,14 +109,11 @@ export function timeAgo(ts?: number, now = Date.now()): string {
 export const ONLINE_THRESHOLD_MS = 5 * 60 * 1000
 
 export function isOnline(
-  server: { last_updated?: number },
+  server: { last_updated?: number | string },
   now = Date.now()
 ): boolean {
-  return (
-    typeof server.last_updated === 'number' &&
-    Number.isFinite(server.last_updated) &&
-    now - server.last_updated < ONLINE_THRESHOLD_MS
-  )
+  const t = toFiniteNumber(server.last_updated)
+  return t !== null && t > 0 && now - t < ONLINE_THRESHOLD_MS
 }
 
 export function truncate(text: string | undefined, max = 40): string {
@@ -183,12 +194,12 @@ export function trafficLimitBytes(limit?: string | number): number | null {
 }
 
 export function trafficUsedBytes(server: {
-  net_rx_monthly?: number
-  net_tx_monthly?: number
+  net_rx_monthly?: number | string
+  net_tx_monthly?: number | string
   traffic_calc_type?: string
 }): number {
-  const rx = Number.isFinite(server.net_rx_monthly) ? (server.net_rx_monthly ?? 0) : 0
-  const tx = Number.isFinite(server.net_tx_monthly) ? (server.net_tx_monthly ?? 0) : 0
+  const rx = toFiniteNumber(server.net_rx_monthly) ?? 0
+  const tx = toFiniteNumber(server.net_tx_monthly) ?? 0
   switch (server.traffic_calc_type) {
     case 'up':
       return tx

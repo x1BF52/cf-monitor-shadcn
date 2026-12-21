@@ -262,7 +262,7 @@ function ServerCardBase({
           </div>
         </div>
 
-        {(showBilling || showValue) && (
+        {(showBilling || (showValue && remainingValue > 0)) && (
           <div className="space-y-1 text-[11px]">
             {showBilling && (
               <div className="flex items-center justify-between gap-2">
@@ -288,7 +288,7 @@ function ServerCardBase({
                 )}
               </div>
             )}
-            {showValue && (
+            {showValue && remainingValue > 0 && (
               <div className="flex items-center justify-between gap-2">
                 <span className="text-muted-foreground">剩余价值</span>
                 <span className="font-medium tabular-nums">

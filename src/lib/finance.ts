@@ -428,8 +428,9 @@ export function remainingValueCNY(
   if (priceCNY <= 0) return 0
 
   const expireDate = String(server.expire_date || '').trim()
-  // 无到期日的付费节点按永久/买断计入原价，与总价值口径保持一致
-  if (!expireDate) return priceCNY
+  // 无到期日（如按量计费/未填到期日）不虚构剩余价值，与官方默认主题口径一致；
+  // 真正一次性买断的长期节点可通过 >100 年到期日（如 2150-01-01）计入原价。
+  if (!expireDate) return 0
   const expiredAt = parseExpiryEndMs(expireDate)
   if (expiredAt === null) return 0
 

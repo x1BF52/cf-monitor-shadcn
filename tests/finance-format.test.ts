@@ -13,6 +13,7 @@ import {
   formatExpiry,
   formatPercentSmart,
   formatPrice,
+  formatUptime,
 } from '../src/lib/format.ts'
 
 describe('finance & format consistency', () => {
@@ -67,10 +68,24 @@ describe('finance & format consistency', () => {
     )
   })
 
-  it('handles permanent paid, free, and unknown cycle nodes properly', () => {
+  it('handles pay-as-you-go (no expiry), long-term buyout, free, and unknown cycle nodes properly', () => {
     const now = new Date(2026, 0, 1, 0, 0, 0).getTime()
+    // 无到期日（如按量计费）不虚构剩余价值
     assert.equal(
-      remainingValueCNY({ price: 100, currency: 'CNY' }, DEFAULT_EXCHANGE_RATES, now),
+      remainingValueCNY(
+        { price: 0.48, currency: 'USD', billing_cycle: 'month' },
+        DEFAULT_EXCHANGE_RATES,
+        now
+      ),
+      0
+    )
+    // 超长期（>100 年）买断按原价计入
+    assert.equal(
+      remainingValueCNY(
+        { price: 100, currency: 'CNY', expire_date: '2150-01-01' },
+        DEFAULT_EXCHANGE_RATES,
+        now
+      ),
       100
     )
     assert.equal(
@@ -128,5 +143,14 @@ describe('finance & format consistency', () => {
     assert.equal(formatPercentSmart(0.3, { minDecimals: 1 }), '0.3%')
     assert.equal(formatPercentSmart(3.46), '3.5%')
     assert.equal(formatPercentSmart(39.4), '39%')
+
+    // 字符串时间戳与秒级时间戳均可正确解析运行时间
+    const now = 1_760_000_000_000
+    const eighteenDaysAgoMs = now - (18 * 86400 + 2 * 3600) * 1000
+    assert.equal(formatUptime(String(eighteenDaysAgoMs), now), '18天 2小时')
+    assert.equal(
+      formatUptime(Math.floor(eighteenDaysAgoMs / 1000), now),
+      '18天 2小时'
+    )
   })
 })
