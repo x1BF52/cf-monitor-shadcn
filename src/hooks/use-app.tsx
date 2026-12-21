@@ -7,16 +7,33 @@ import {
   type ExchangeRates,
 } from '@/lib/finance'
 import {
-  hasStoredPreferences,
-  loadPreferences,
+  initPreferences,
   prefsFromThemeOptions,
   savePreferences,
   type Preferences,
 } from '@/lib/preferences'
-import type { ApiConfig } from '@/lib/types'
+import type { ApiConfig, SysConfig } from '@/lib/types'
+import {
+  resolveVisibilityPolicy,
+  type VisibilityPolicy,
+} from '@/lib/visibility'
+
+export interface NetNames {
+  ct: string
+  cu: string
+  cm: string
+  bd: string
+}
 
 interface AppContextValue {
   config: ApiConfig | null
+  configLoading: boolean
+  configError: string | null
+  retryConfig: () => void
+  sysConfig: SysConfig | undefined
+  setSysConfig: (next: SysConfig | undefined) => void
+  visibility: VisibilityPolicy
+  netNames: NetNames
   prefs: Preferences
   rates: ExchangeRates
   setPref: <K extends keyof Preferences>(key: K, value: Preferences[K]) => void
@@ -25,6 +42,7 @@ interface AppContextValue {
 const AppContext = React.createContext<AppContextValue | null>(null)
 
 function syncThemeColor(dark: boolean) {
+  document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
   let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
   if (!meta) {
     meta = document.createElement('meta')
@@ -35,18 +53,45 @@ function syncThemeColor(dark: boolean) {
 }
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
+  const [initialPrefs] = React.useState(() => initPreferences())
   const [config, setConfig] = React.useState<ApiConfig | null>(null)
-  const [prefs, setPrefs] = React.useState<Preferences>(() => loadPreferences())
+  const [configLoading, setConfigLoading] = React.useState(true)
+  const [configError, setConfigError] = React.useState<string | null>(null)
+  const [configRetryTick, setConfigRetryTick] = React.useState(0)
+  const [sysConfig, setSysConfig] = React.useState<SysConfig | undefined>()
+  const [prefs, setPrefs] = React.useState<Preferences>(initialPrefs.prefs)
   const [rates, setRates] = React.useState<ExchangeRates>(DEFAULT_EXCHANGE_RATES)
-  const hydrated = React.useRef(hasStoredPreferences())
+  const hydratedRef = React.useRef(initialPrefs.hasStored)
+
+  const retryConfig = React.useCallback(() => {
+    setConfigLoading(true)
+    setConfigRetryTick((n) => n + 1)
+  }, [])
+
+  React.useEffect(() => {
+    const controller = new AbortController()
+    fetchConfig({ signal: controller.signal })
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setConfig(data)
+          setConfigError(null)
+        }
+      })
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) {
+          setConfigError(err instanceof Error ? err.message : String(err))
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setConfigLoading(false)
+        }
+      })
+    return () => controller.abort()
+  }, [configRetryTick])
 
   React.useEffect(() => {
     let cancelled = false
-    fetchConfig()
-      .then((data) => {
-        if (!cancelled) setConfig(data)
-      })
-      .catch(() => undefined)
     getDailyExchangeRates()
       .then(({ rates: next }) => {
         if (!cancelled) setRates(next)
@@ -59,18 +104,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // 无本地偏好时，采用站点默认（theme_options / display_mode / preferred_theme）
   React.useEffect(() => {
-    if (!config || hydrated.current) return
+    if (!config || hydratedRef.current) return
+    hydratedRef.current = true
     const fromTheme = prefsFromThemeOptions(config.theme_options || {})
-    const next: Preferences = { ...prefs, ...fromTheme }
-    if (config.preferred_theme === 'dark' || config.preferred_theme === 'light') {
-      next.mode = config.preferred_theme
-    }
-    if (config.display_mode === 'table' || config.display_mode === 'ring') {
-      next.view = config.display_mode
-    }
-    setPrefs(next)
-    hydrated.current = true
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    setPrefs((prev) => {
+      const next: Preferences = { ...prev, ...fromTheme }
+      if (config.preferred_theme === 'dark' || config.preferred_theme === 'light') {
+        next.mode = config.preferred_theme
+      }
+      if (config.display_mode === 'table' || config.display_mode === 'ring') {
+        next.view = config.display_mode
+      }
+      return next
+    })
   }, [config])
 
   const setPref = React.useCallback(
@@ -94,7 +140,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [config?.site_title, config?.default_language])
 
-  // 应用到 DOM
+  // 应用主题、主色、表面模式到 DOM
   React.useEffect(() => {
     const root = document.documentElement
     const dark =
@@ -109,7 +155,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } else {
       delete root.dataset.accent
     }
-  }, [prefs])
+
+    if (prefs.surface && prefs.surface !== 'solid') {
+      root.dataset.surface = prefs.surface
+    } else {
+      delete root.dataset.surface
+    }
+  }, [prefs.mode, prefs.accent, prefs.surface])
 
   // 跟随系统模式
   React.useEffect(() => {
@@ -123,14 +175,56 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return () => mq.removeEventListener('change', apply)
   }, [prefs.mode])
 
+  const visibility = React.useMemo(
+    () => resolveVisibilityPolicy(sysConfig),
+    [sysConfig]
+  )
+
+  const netNames = React.useMemo<NetNames>(
+    () => ({
+      ct: config?.custom_ct_name || sysConfig?.custom_ct_name || '电信',
+      cu: config?.custom_cu_name || sysConfig?.custom_cu_name || '联通',
+      cm: config?.custom_cm_name || sysConfig?.custom_cm_name || '移动',
+      bd: config?.custom_bd_name || sysConfig?.custom_bd_name || 'BGP',
+    }),
+    [
+      config?.custom_ct_name,
+      config?.custom_cu_name,
+      config?.custom_cm_name,
+      config?.custom_bd_name,
+      sysConfig?.custom_ct_name,
+      sysConfig?.custom_cu_name,
+      sysConfig?.custom_cm_name,
+      sysConfig?.custom_bd_name,
+    ]
+  )
+
   const value = React.useMemo<AppContextValue>(
     () => ({
       config,
+      configLoading,
+      configError,
+      retryConfig,
+      sysConfig,
+      setSysConfig,
+      visibility,
+      netNames,
       prefs,
       rates,
       setPref,
     }),
-    [config, prefs, rates, setPref]
+    [
+      config,
+      configLoading,
+      configError,
+      retryConfig,
+      sysConfig,
+      visibility,
+      netNames,
+      prefs,
+      rates,
+      setPref,
+    ]
   )
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>

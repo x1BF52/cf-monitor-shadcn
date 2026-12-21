@@ -1,4 +1,4 @@
-// 移植自 CF-Server-Monitor 官方默认主题 src/frontend/utils/finance.js
+// 移植并增强自 CF-Server-Monitor 官方默认主题 src/frontend/utils/finance.js
 // 以人民币（CNY）为基准做汇率换算与「剩余价值」统计。
 
 export type ExchangeRates = Record<string, number>
@@ -90,6 +90,8 @@ const CURRENCY_ALIASES: Record<string, string> = {
   SGD: 'SGD',
   'NZ$': 'NZD',
   NZD: 'NZD',
+  'Mex$': 'MXN',
+  MXN: 'MXN',
   '₣': 'CHF',
   CHF: 'CHF',
   '₩': 'KRW',
@@ -172,15 +174,16 @@ const BILLING_CYCLE_DAYS: Record<string, number> = {
   five_years: 1825,
 }
 
+// 多字符前缀必须优先于单字符前缀（如 US$ 必须在 S$ 之前，避免 US$ 被误识别为 SGD）
 const PRICE_CURRENCY_PATTERNS: [RegExp, string][] = [
-  [/HK\$/i, 'HKD'],
-  [/A\$/i, 'AUD'],
-  [/C\$/i, 'CAD'],
-  [/S\$/i, 'SGD'],
-  [/NZ\$/i, 'NZD'],
-  [/R\$/i, 'BRL'],
   [/Mex\$/i, 'MXN'],
   [/US\$/i, 'USD'],
+  [/HK\$/i, 'HKD'],
+  [/NZ\$/i, 'NZD'],
+  [/(?:^|[^A-Z])A\$/i, 'AUD'],
+  [/(?:^|[^A-Z])C\$/i, 'CAD'],
+  [/(?:^|[^A-Z])S\$/i, 'SGD'],
+  [/(?:^|[^A-Z])R\$/i, 'BRL'],
   [/(?:JP[¥￥]|[¥￥]\s*JPY)/i, 'JPY'],
   [/CN[¥￥]/i, 'CNY'],
 ]
@@ -208,12 +211,27 @@ const EXCHANGE_RATE_APIS: { url: string; parse: (data: unknown) => unknown }[] =
   },
 ]
 
-export function normalizeFinanceCurrency(value?: string): string {
-  const raw = String(value || 'CNY').trim()
-  if (!raw) return 'CNY'
+export function resolveFinanceCurrency(value?: string): {
+  code: string
+  known: boolean
+} {
+  const raw = String(value || '').trim()
+  if (!raw) return { code: 'CNY', known: true }
   const upper = raw.toUpperCase()
   const code = CURRENCY_ALIASES[raw] || CURRENCY_ALIASES[upper] || upper
-  return code in DEFAULT_EXCHANGE_RATES ? code : 'CNY'
+  if (code in DEFAULT_EXCHANGE_RATES) {
+    return { code, known: true }
+  }
+  return { code: upper, known: false }
+}
+
+export function normalizeFinanceCurrency(value?: string): string {
+  const resolved = resolveFinanceCurrency(value)
+  return resolved.known ? resolved.code : 'CNY'
+}
+
+export function currencySymbol(code: string): string {
+  return CURRENCY_SYMBOLS[code] || code || '¥'
 }
 
 function detectCurrencyFromPrice(price?: string | number): string {
@@ -223,9 +241,9 @@ function detectCurrencyFromPrice(price?: string | number): string {
     if (pattern.test(raw)) return code
   }
   const isoMatch = raw.match(/\b([A-Z]{3})\b/i)
-  if (isoMatch) {
-    const code = isoMatch[1].toUpperCase()
-    if (code in DEFAULT_EXCHANGE_RATES) return code
+  const isoCode = isoMatch?.[1]?.toUpperCase()
+  if (isoCode && isoCode in DEFAULT_EXCHANGE_RATES) {
+    return isoCode
   }
   if (/[¥￥]/.test(raw)) return 'CNY'
   if (/€/.test(raw)) return 'EUR'
@@ -234,22 +252,137 @@ function detectCurrencyFromPrice(price?: string | number): string {
   return 'CNY'
 }
 
-function parsePriceAmount(value?: string | number): number {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : 0
-  const raw = String(value || '').trim()
-  if (!raw) return 0
-  const direct = Number(raw)
-  if (Number.isFinite(direct)) return direct
-  const match = raw.match(/-?\d[\d,]*(?:\.\d+)?/)
-  if (!match) return 0
-  const parsed = Number(match[0].replace(/,/g, ''))
-  return Number.isFinite(parsed) ? parsed : 0
+export interface ParsedPrice {
+  valid: boolean
+  amount: number
+  rawAmount: string
+  currency: string
+  knownCurrency: boolean
+  symbol: string
 }
 
-function serverCurrency(server: { currency?: string; price?: string | number }): string {
-  return normalizeFinanceCurrency(
-    server.currency || detectCurrencyFromPrice(server.price)
-  )
+// 统一的价格解析函数，供展示（formatPrice）与财务统计共同使用，消除两套解析口径差异
+export function parsePriceInfo(
+  price?: string | number,
+  currency?: string
+): ParsedPrice {
+  if (price === undefined || price === null || price === '') {
+    return {
+      valid: false,
+      amount: 0,
+      rawAmount: '',
+      currency: 'CNY',
+      knownCurrency: true,
+      symbol: '¥',
+    }
+  }
+  const explicitCurrency = currency?.trim()
+  const resolved = explicitCurrency
+    ? resolveFinanceCurrency(explicitCurrency)
+    : resolveFinanceCurrency(detectCurrencyFromPrice(price))
+  const symbol = explicitCurrency || currencySymbol(resolved.code)
+
+  if (typeof price === 'number') {
+    if (!Number.isFinite(price)) {
+      return {
+        valid: false,
+        amount: 0,
+        rawAmount: '',
+        currency: resolved.code,
+        knownCurrency: resolved.known,
+        symbol,
+      }
+    }
+    return {
+      valid: true,
+      amount: price,
+      rawAmount: String(price),
+      currency: resolved.code,
+      knownCurrency: resolved.known,
+      symbol,
+    }
+  }
+
+  const raw = String(price).trim()
+  if (!raw) {
+    return {
+      valid: false,
+      amount: 0,
+      rawAmount: '',
+      currency: resolved.code,
+      knownCurrency: resolved.known,
+      symbol,
+    }
+  }
+
+  const direct = Number(raw)
+  if (Number.isFinite(direct)) {
+    return {
+      valid: true,
+      amount: direct,
+      rawAmount: raw,
+      currency: resolved.code,
+      knownCurrency: resolved.known,
+      symbol,
+    }
+  }
+
+  const match = raw.match(/-?\d[\d,]*(?:\.\d+)?/)
+  if (!match) {
+    return {
+      valid: false,
+      amount: 0,
+      rawAmount: '',
+      currency: resolved.code,
+      knownCurrency: resolved.known,
+      symbol,
+    }
+  }
+  const normalizedNum = match[0].replace(/,/g, '')
+  const parsed = Number(normalizedNum)
+  if (!Number.isFinite(parsed)) {
+    return {
+      valid: false,
+      amount: 0,
+      rawAmount: '',
+      currency: resolved.code,
+      knownCurrency: resolved.known,
+      symbol,
+    }
+  }
+  return {
+    valid: true,
+    amount: parsed,
+    rawAmount: match[0],
+    currency: resolved.code,
+    knownCurrency: resolved.known,
+    symbol,
+  }
+}
+
+// 统一解析到期日：校验合法日历日期，并视为到期当天的本地结束时刻（次日 00:00:00），
+// 保证到期当天剩余价值与到期倒计时状态完全一致且不接受 2026-02-32 等非法进位日期。
+export function parseExpiryEndMs(expireDate?: string): number | null {
+  const raw = String(expireDate || '').trim()
+  if (!raw) return null
+  const dateOnly = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (dateOnly) {
+    const year = Number(dateOnly[1])
+    const month = Number(dateOnly[2])
+    const day = Number(dateOnly[3])
+    const check = new Date(year, month - 1, day, 0, 0, 0, 0)
+    if (
+      check.getFullYear() !== year ||
+      check.getMonth() !== month - 1 ||
+      check.getDate() !== day
+    ) {
+      return null
+    }
+    const end = new Date(year, month - 1, day + 1, 0, 0, 0, 0).getTime()
+    return Number.isFinite(end) ? end : null
+  }
+  const parsed = new Date(raw).getTime()
+  return Number.isFinite(parsed) ? parsed : null
 }
 
 export function isFreeServer(server: { tags?: string }): boolean {
@@ -263,12 +396,11 @@ function serverPriceCNY(
   server: { price?: string | number; currency?: string },
   rates: ExchangeRates
 ): number {
-  const price = parsePriceAmount(server.price)
-  if (price <= 0) return 0
-  const currency = serverCurrency(server)
-  if (currency === 'CNY') return price
-  const rate = rates[currency] || DEFAULT_EXCHANGE_RATES[currency] || 0
-  return rate > 0 ? price / rate : 0
+  const parsed = parsePriceInfo(server.price, server.currency)
+  if (!parsed.valid || !parsed.knownCurrency || parsed.amount <= 0) return 0
+  if (parsed.currency === 'CNY') return parsed.amount
+  const rate = rates[parsed.currency] || DEFAULT_EXCHANGE_RATES[parsed.currency] || 0
+  return rate > 0 ? parsed.amount / rate : 0
 }
 
 function billingCycleDays(server: { billing_cycle?: string }): number {
@@ -298,8 +430,8 @@ export function remainingValueCNY(
   const expireDate = String(server.expire_date || '').trim()
   // 无到期日的付费节点按永久/买断计入原价，与总价值口径保持一致
   if (!expireDate) return priceCNY
-  const expiredAt = new Date(`${expireDate}T00:00:00`).getTime()
-  if (!Number.isFinite(expiredAt)) return 0
+  const expiredAt = parseExpiryEndMs(expireDate)
+  if (expiredAt === null) return 0
 
   const diffMs = expiredAt - now
   if (diffMs <= 0) return 0
@@ -378,14 +510,14 @@ async function fetchExchangeRates(): Promise<ExchangeRates | null> {
   for (const api of EXCHANGE_RATE_APIS) {
     try {
       const controller = new AbortController()
-      const timer = window.setTimeout(() => controller.abort(), 5000)
+      const timer = setTimeout(() => controller.abort(), 5000)
       let data: unknown
       try {
         const res = await fetch(api.url, { signal: controller.signal })
         if (!res.ok) continue
         data = await res.json()
       } finally {
-        window.clearTimeout(timer)
+        clearTimeout(timer)
       }
       const rates = sanitizeExchangeRates(api.parse(data))
       if (rates) return rates
@@ -396,16 +528,27 @@ async function fetchExchangeRates(): Promise<ExchangeRates | null> {
   return null
 }
 
-function sanitizeExchangeRates(rates: unknown): ExchangeRates | null {
-  if (!rates || typeof rates !== 'object') return null
+export function sanitizeExchangeRates(rates: unknown): ExchangeRates | null {
+  if (!rates || typeof rates !== 'object' || Array.isArray(rates)) return null
   const source = rates as Record<string, unknown>
   const result: ExchangeRates = { ...DEFAULT_EXCHANGE_RATES, CNY: 1 }
+  let validCount = 0
   for (const currency of SUPPORTED_CURRENCIES) {
     if (currency === 'CNY') continue
-    const value = Number(source[currency])
-    if (Number.isFinite(value) && value > 0) result[currency] = value
+    const rawVal = source[currency]
+    const value =
+      typeof rawVal === 'number'
+        ? rawVal
+        : typeof rawVal === 'string' && rawVal.trim() !== ''
+          ? Number(rawVal)
+          : NaN
+    if (Number.isFinite(value) && value > 0) {
+      result[currency] = value
+      validCount += 1
+    }
   }
-  return result
+  // 必须至少包含若干真实外币汇率，避免空对象 {} 或布尔值误判成功并阻断备用源
+  return validCount > 0 ? result : null
 }
 
 function readCachedExchangeRates(): { date: string; rates: ExchangeRates } | null {

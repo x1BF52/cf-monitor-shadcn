@@ -26,7 +26,7 @@ export function DetailSkeleton() {
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 lg:px-8">
       {/* 页头卡片 */}
-      <div className="mb-6 flex items-center justify-between gap-4 rounded-xl border bg-card px-4 py-3 shadow-xs">
+      <div className="surface-card mb-4 flex items-center justify-between gap-4 rounded-xl border px-3.5 py-2.5 shadow-xs sm:mb-6 sm:px-4 sm:py-3">
         <div className="flex items-center gap-3">
           <Skeleton className="size-9 rounded-md" />
           <div className="space-y-2">

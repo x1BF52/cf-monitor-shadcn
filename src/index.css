@@ -25,6 +25,7 @@
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -59,7 +60,7 @@
   }
 }
 
-/* shadcn/ui 默认 neutral 主题 */
+/* shadcn/ui 默认 neutral 主题 + 监控语义色与表面层级 */
 :root {
   --radius: 0.625rem;
   --background: oklch(1 0 0);
@@ -79,6 +80,7 @@
   --destructive: oklch(0.577 0.245 27.325);
   --destructive-foreground: oklch(0.985 0 0);
   --warning: oklch(0.75 0.16 70);
+  --warning-foreground: oklch(0.22 0.04 70);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
@@ -87,6 +89,31 @@
   --chart-3: oklch(0.398 0.07 227.392);
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.769 0.188 70.08);
+
+  /* 表面层级（默认 Solid，完全实底，消除壁纸残影） */
+  --surface-card: var(--card);
+  --surface-elevated: oklch(0.975 0 0);
+  --surface-blur: 0px;
+  --wallpaper-scrim: oklch(1 0 0 / 10%);
+
+  /* 状态语义色（WCAG AA 对比度） */
+  --status-online: oklch(0.955 0.045 155);
+  --status-online-foreground: oklch(0.37 0.12 155);
+  --status-online-border: oklch(0.86 0.08 155);
+  --status-online-dot: oklch(0.58 0.17 155);
+  --status-warning: oklch(0.96 0.05 80);
+  --status-warning-foreground: oklch(0.42 0.12 68);
+  --status-warning-border: oklch(0.86 0.1 78);
+
+  /* 固定色相的三网 + BGP 线路颜色（亮暗主题一致，不漂移） */
+  --network-ct: oklch(0.56 0.19 250);
+  --network-cu: oklch(0.64 0.19 42);
+  --network-cm: oklch(0.56 0.16 158);
+  --network-bgp: oklch(0.56 0.19 300);
+
+  /* 滚动条 */
+  --scrollbar-thumb: oklch(0.8 0 0);
+  --scrollbar-thumb-hover: oklch(0.64 0 0);
 }
 
 .dark {
@@ -104,17 +131,58 @@
   --muted-foreground: oklch(0.708 0 0);
   --accent: oklch(0.269 0 0);
   --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
+  --destructive: oklch(0.63 0.22 24);
   --destructive-foreground: oklch(0.985 0 0);
   --warning: oklch(0.78 0.15 75);
-  --border: oklch(1 0 0 / 10%);
+  --warning-foreground: oklch(0.18 0.03 75);
+  --border: oklch(1 0 0 / 11%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.488 0.243 264.376);
+  --chart-1: oklch(0.64 0.2 252);
   --chart-2: oklch(0.696 0.17 162.48);
   --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
+  --chart-4: oklch(0.67 0.22 303.9);
   --chart-5: oklch(0.645 0.246 16.439);
+
+  /* 暗色表面层级 + 独立壁纸暗化遮罩 */
+  --surface-card: var(--card);
+  --surface-elevated: oklch(0.245 0 0);
+  --wallpaper-scrim: oklch(0.08 0 0 / 54%);
+
+  /* 暗色状态语义色 */
+  --status-online: oklch(0.26 0.065 155);
+  --status-online-foreground: oklch(0.84 0.13 155);
+  --status-online-border: oklch(0.38 0.09 155);
+  --status-online-dot: oklch(0.72 0.17 155);
+  --status-warning: oklch(0.28 0.06 72);
+  --status-warning-foreground: oklch(0.87 0.12 78);
+  --status-warning-border: oklch(0.4 0.09 74);
+
+  /* 暗色下保持同色相、提升明度 */
+  --network-ct: oklch(0.7 0.16 250);
+  --network-cu: oklch(0.76 0.16 48);
+  --network-cm: oklch(0.72 0.15 158);
+  --network-bgp: oklch(0.72 0.17 300);
+
+  /* 暗色下滚动条更易辨认 */
+  --scrollbar-thumb: oklch(1 0 0 / 24%);
+  --scrollbar-thumb-hover: oklch(1 0 0 / 40%);
+}
+
+/* 可选表面模式：柔和（96% + 轻模糊）/ 毛玻璃（82% + 中度模糊） */
+:root[data-surface="soft"] {
+  --surface-card: color-mix(in oklab, var(--card) 96%, transparent);
+  --surface-blur: 6px;
+}
+:root[data-surface="soft"].dark {
+  --surface-card: color-mix(in oklab, var(--card) 96%, transparent);
+}
+:root[data-surface="glass"] {
+  --surface-card: color-mix(in oklab, var(--card) 82%, transparent);
+  --surface-blur: 14px;
+}
+:root[data-surface="glass"].dark {
+  --surface-card: color-mix(in oklab, var(--card) 84%, transparent);
 }
 
 /* 主色预设（不设 data-accent 即为 shadcn 默认中性色） */
@@ -195,13 +263,29 @@
   }
   body {
     @apply bg-background text-foreground antialiased;
+    position: relative;
+    isolation: isolate;
+  }
+  /* 独立壁纸明暗遮罩：位于 body 背景图之上、#root 内容之下，暗色模式自动压暗高亮度壁纸 */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-color: var(--wallpaper-scrim);
   }
 }
 
 @layer components {
-  /* 卡片轻微透明（固定 94%），透出一点背景又保证文字可读，同时允许 utility 类覆盖 */
-  [data-slot='card'] {
-    background-color: color-mix(in oklab, var(--card) 94%, transparent);
+  /* 注意：请勿与 Tailwind bg-* utility 混用，surface-card 为卡片背景的唯一入口 */
+  .surface-card {
+    background-color: var(--surface-card);
+  }
+  /* 仅在非 solid 材质时启用 backdrop-filter，避免默认实底模式创建多余合成层 */
+  :root[data-surface="soft"] .surface-card,
+  :root[data-surface="glass"] .surface-card {
+    backdrop-filter: blur(var(--surface-blur));
   }
 }
 
@@ -210,10 +294,10 @@ html {
   scrollbar-gutter: stable;
 }
 
-/* 统一自定义滚动条：页面 + 表格等所有原生溢出区域，样式对齐 shadcn ScrollArea */
+/* 统一自定义滚动条 */
 *:not([data-slot='scroll-area-viewport']) {
   scrollbar-width: thin;
-  scrollbar-color: var(--border) transparent;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 ::-webkit-scrollbar {
   width: 10px;
@@ -223,13 +307,13 @@ html {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background-color: var(--border);
+  background-color: var(--scrollbar-thumb);
   border-radius: 9999px;
   border: 2px solid transparent;
   background-clip: padding-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background-color: color-mix(in oklab, var(--muted-foreground) 55%, transparent);
+  background-color: var(--scrollbar-thumb-hover);
 }
 ::-webkit-scrollbar-corner {
   background: transparent;

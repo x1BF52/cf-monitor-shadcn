@@ -1,22 +1,22 @@
 import * as React from 'react'
 
 import { fetchServers, wsUrl } from '@/lib/api'
-import type {
-  Sample,
-  Server,
-  ServersStats,
-  SysConfig,
-  WsBatchUpdate,
-} from '@/lib/types'
+import {
+  applySampleIfNewer,
+  mergeServerListSnapshot,
+  parseWsBatchUpdate,
+} from '@/lib/server-sync'
+import type { Server, ServersStats, SysConfig } from '@/lib/types'
 
-export type ConnectionState = 'connecting' | 'connected' | 'disconnected'
+export type ConnectionState = 'connecting' | 'connected' | 'paused' | 'disconnected'
 
-function applySample(server: Server, sample: Sample): Server {
-  const patch = sample.data || sample.payload || sample.metrics || {}
-  return { ...server, ...patch, last_updated: sample.ts || Date.now() }
-}
+const BASE_RETRY_MS = 3_000
+const MAX_RETRY_MS = 30_000
 
-export function useServers(wsTimeoutMinutes = 0) {
+export function useServers(
+  wsTimeoutMinutes = 0,
+  onSysConfig?: (cfg: SysConfig | undefined) => void
+) {
   const [servers, setServers] = React.useState<Server[]>([])
   const [stats, setStats] = React.useState<ServersStats | null>(null)
   const [sysConfig, setSysConfig] = React.useState<SysConfig | undefined>()
@@ -25,11 +25,22 @@ export function useServers(wsTimeoutMinutes = 0) {
   )
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
-  const [connection, setConnection] = React.useState<ConnectionState>('connecting')
+  const [connection, setConnection] =
+    React.useState<ConnectionState>('connecting')
+  const [lastSyncAt, setLastSyncAt] = React.useState<number | null>(null)
 
   const serversRef = React.useRef<Server[]>([])
   const timeoutMinutesRef = React.useRef(wsTimeoutMinutes)
   const connectRef = React.useRef<() => void>(() => {})
+  const disconnectRef = React.useRef<() => void>(() => {})
+  const rescheduleTimeoutRef = React.useRef<() => void>(() => {})
+  const loadSeqRef = React.useRef(0)
+  const loadAbortRef = React.useRef<AbortController | null>(null)
+  const onSysConfigRef = React.useRef(onSysConfig)
+
+  React.useEffect(() => {
+    onSysConfigRef.current = onSysConfig
+  }, [onSysConfig])
 
   React.useEffect(() => {
     serversRef.current = servers
@@ -37,29 +48,43 @@ export function useServers(wsTimeoutMinutes = 0) {
 
   React.useEffect(() => {
     timeoutMinutesRef.current = wsTimeoutMinutes
+    rescheduleTimeoutRef.current()
   }, [wsTimeoutMinutes])
 
   const load = React.useCallback(async () => {
-    const data = await fetchServers()
-    setServers(data.servers)
+    loadAbortRef.current?.abort()
+    const controller = new AbortController()
+    loadAbortRef.current = controller
+    const seq = ++loadSeqRef.current
+
+    const data = await fetchServers({ signal: controller.signal })
+    if (seq !== loadSeqRef.current || controller.signal.aborted) {
+      return data
+    }
+    setServers((prev) => mergeServerListSnapshot(prev, data.servers))
     setStats(data.stats)
     setSysConfig(data.sysConfig)
+    onSysConfigRef.current?.(data.sysConfig)
     setRegionStats(data.regionStats || {})
     setError(null)
+    setLastSyncAt(Date.now())
     return data
   }, [])
 
   React.useEffect(() => {
     let cancelled = false
     load()
-      .catch((e: Error) => {
-        if (!cancelled) setError(e.message)
+      .catch((e: unknown) => {
+        if (!cancelled && !(e instanceof Error && e.name === 'AbortError')) {
+          setError(e instanceof Error ? e.message : String(e))
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
       })
     return () => {
       cancelled = true
+      loadAbortRef.current?.abort()
     }
   }, [load])
 
@@ -68,6 +93,7 @@ export function useServers(wsTimeoutMinutes = 0) {
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null
     let timeoutTimer: ReturnType<typeof setTimeout> | null = null
     let closedByUs = false
+    let retryAttempt = 0
 
     const clearReconnect = () => {
       if (reconnectTimer) {
@@ -88,12 +114,14 @@ export function useServers(wsTimeoutMinutes = 0) {
       const minutes = timeoutMinutesRef.current
       if (minutes > 0) {
         timeoutTimer = setTimeout(() => {
-          if (ws === socket) cleanupWs()
+          if (ws === socket) {
+            cleanupWs('paused')
+          }
         }, minutes * 60_000)
       }
     }
 
-    const cleanupWs = () => {
+    const cleanupWs = (nextState: ConnectionState = 'disconnected') => {
       clearReconnect()
       clearTimeoutTimer()
       if (ws) {
@@ -106,7 +134,7 @@ export function useServers(wsTimeoutMinutes = 0) {
           /* noop */
         }
       }
-      setConnection('disconnected')
+      setConnection(nextState)
     }
 
     const connect = () => {
@@ -120,8 +148,9 @@ export function useServers(wsTimeoutMinutes = 0) {
         return
       }
       const ids = serversRef.current.map((s) => s.id)
+      // 节点列表为空时主动清理连接，不卡在 connecting 状态
       if (ids.length === 0) {
-        reconnectTimer = setTimeout(connect, 1000)
+        cleanupWs('disconnected')
         return
       }
       closedByUs = false
@@ -137,33 +166,41 @@ export function useServers(wsTimeoutMinutes = 0) {
           }
           return
         }
+        retryAttempt = 0
         setConnection('connected')
         socket.send(JSON.stringify({ type: 'subscribe', scope: 'all', ids }))
         scheduleDisconnectTimeout(socket)
       }
       socket.onmessage = (ev) => {
         if (ws !== socket) return
-        let msg: WsBatchUpdate
+        let raw: unknown
         try {
-          msg = JSON.parse(ev.data as string) as WsBatchUpdate
+          raw = JSON.parse(String(ev.data))
         } catch {
           return
         }
-        if (msg.type !== 'batchUpdate') return
+        const msg = parseWsBatchUpdate(raw)
+        if (!msg || msg.updates.length === 0) return
+
+        const now = Date.now()
         setServers((prev) => {
           const map = new Map(prev.map((s) => [s.id, s]))
           let changed = false
           for (const update of msg.updates) {
-            for (const sample of update.samples || []) {
+            if (!update.serverId) continue
+            for (const sample of update.samples) {
               const current = map.get(update.serverId)
-              if (current) {
-                map.set(update.serverId, applySample(current, sample))
+              if (!current) continue
+              const applied = applySampleIfNewer(current, sample, now)
+              if (applied.changed) {
+                map.set(update.serverId, applied.server)
                 changed = true
               }
             }
           }
-          return changed ? prev.map((s) => map.get(s.id) || s) : prev
+          return changed ? prev.map((s) => map.get(s.id) ?? s) : prev
         })
+        setLastSyncAt(now)
       }
       socket.onclose = () => {
         if (ws !== socket) return
@@ -171,7 +208,13 @@ export function useServers(wsTimeoutMinutes = 0) {
         clearTimeoutTimer()
         setConnection('disconnected')
         if (closedByUs || document.hidden) return
-        reconnectTimer = setTimeout(connect, 5000)
+        const backoff = Math.min(
+          MAX_RETRY_MS,
+          BASE_RETRY_MS * Math.pow(2, retryAttempt)
+        )
+        const jitter = Math.floor(Math.random() * 1000)
+        retryAttempt += 1
+        reconnectTimer = setTimeout(connect, backoff + jitter)
       }
       socket.onerror = () => {
         if (ws !== socket) return
@@ -182,11 +225,18 @@ export function useServers(wsTimeoutMinutes = 0) {
         }
       }
     }
+
     connectRef.current = connect
+    disconnectRef.current = () => cleanupWs('disconnected')
+    rescheduleTimeoutRef.current = () => {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        scheduleDisconnectTimeout(ws)
+      }
+    }
 
     const onVisibility = () => {
       if (document.hidden) {
-        cleanupWs()
+        cleanupWs('disconnected')
       } else {
         load().catch(() => undefined)
         connect()
@@ -197,14 +247,23 @@ export function useServers(wsTimeoutMinutes = 0) {
     document.addEventListener('visibilitychange', onVisibility)
     return () => {
       document.removeEventListener('visibilitychange', onVisibility)
-      cleanupWs()
+      cleanupWs('disconnected')
     }
   }, [load])
 
-  // 列表就绪后立即建立实时连接（不必等空列表的重试）
+  // 列表就绪后建立实时连接；列表清空时主动释放连接
   React.useEffect(() => {
-    if (servers.length > 0) connectRef.current()
-  }, [servers.length])
+    if (servers.length > 0) {
+      connectRef.current()
+    } else if (!loading) {
+      disconnectRef.current()
+    }
+  }, [servers.length, loading])
+
+  const reconnect = React.useCallback(() => {
+    load().catch(() => undefined)
+    connectRef.current()
+  }, [load])
 
   return {
     servers,
@@ -214,6 +273,8 @@ export function useServers(wsTimeoutMinutes = 0) {
     loading,
     error,
     connection,
+    lastSyncAt,
     reload: load,
+    reconnect,
   }
 }

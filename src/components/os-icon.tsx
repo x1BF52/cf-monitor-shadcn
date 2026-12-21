@@ -9,15 +9,16 @@ export function OsIcon({
   os?: string
   className?: string
 }) {
-  const [failed, setFailed] = React.useState(false)
-  if (failed) return null
+  const src = osIconUrl(os)
+  const [failedSrc, setFailedSrc] = React.useState<string | null>(null)
+  if (failedSrc === src) return null
   return (
     <img
-      src={osIconUrl(os)}
+      src={src}
       alt=""
       className={className ?? 'size-3.5 shrink-0'}
       loading="lazy"
-      onError={() => setFailed(true)}
+      onError={() => setFailedSrc(src)}
     />
   )
 }

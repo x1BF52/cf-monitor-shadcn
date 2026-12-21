@@ -1,51 +1,133 @@
-import { Megaphone, Search, Settings, X } from 'lucide-react'
+import {
+  Check,
+  ChevronDown,
+  Globe,
+  Megaphone,
+  RefreshCw,
+  Search,
+  X,
+} from 'lucide-react'
 import * as React from 'react'
 
 import { DashboardSkeleton } from '@/components/dashboard-skeleton'
 import { Footer } from '@/components/footer'
 import { ServerCard } from '@/components/server-card'
-import { SummaryBar } from '@/components/summary-bar'
 import { ServerTableLazy } from '@/components/server-table-lazy'
-import { SocialLinks } from '@/components/social-links'
-import { ThemeToggle } from '@/components/theme-toggle'
+import { SiteHeader } from '@/components/site-header'
+import { SummaryBar } from '@/components/summary-bar'
 import { ViewSwitcher, type ViewMode } from '@/components/view-switcher'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useApp } from '@/hooks/use-app'
+import { useNow } from '@/hooks/use-now'
+import {
+  sortServers,
+  useServerFilters,
+  type StatusFilter,
+} from '@/hooks/use-server-filters'
 import { useServers } from '@/hooks/use-servers'
 import { remainingValueCNY, sumTotalValueCNY } from '@/lib/finance'
-import { isOnline } from '@/lib/format'
+import { isOnline, timeAgo } from '@/lib/format'
 
 export function Dashboard() {
-  const { config, prefs, rates, setPref } = useApp()
-  const { servers, sysConfig, regionStats, loading, error, connection } =
-    useServers(config?.frontend_ws_timeout_minutes ?? 0)
-  const [region, setRegion] = React.useState('all')
-  const [status, setStatus] = React.useState<'all' | 'online' | 'offline'>(
-    'all'
-  )
-  const [query, setQuery] = React.useState('')
+  const {
+    config,
+    configError,
+    retryConfig,
+    setSysConfig,
+    visibility,
+    netNames,
+    prefs,
+    rates,
+    setPref,
+  } = useApp()
+  const {
+    servers,
+    regionStats,
+    loading,
+    error,
+    connection,
+    lastSyncAt,
+    reconnect,
+  } = useServers(config?.frontend_ws_timeout_minutes ?? 0, setSysConfig)
+
+  const now = useNow(15_000)
+  const {
+    region,
+    status,
+    query,
+    deferredQuery,
+    sortBy,
+    sortDir,
+    hasActiveFilters,
+    setRegion,
+    setStatus,
+    setQuery,
+    toggleSort,
+    resetFilters,
+  } = useServerFilters()
+
   const [announcementClosed, setAnnouncementClosed] = React.useState(false)
+  const searchInputRef = React.useRef<HTMLInputElement>(null)
   const view = prefs.view
   const changeView = (next: ViewMode) => setPref('view', next)
 
+  // 快捷键：按 `/` 聚焦搜索框，按 `Escape` 清空搜索
+  React.useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return
+      const target = e.target as HTMLElement | null
+      const inInput =
+        target?.tagName === 'INPUT' ||
+        target?.tagName === 'TEXTAREA' ||
+        target?.isContentEditable ||
+        !!target?.closest('[role="menu"], [role="dialog"]')
+      if (e.key === '/' && !inInput && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault()
+        searchInputRef.current?.focus()
+      } else if (
+        e.key === 'Escape' &&
+        document.activeElement === searchInputRef.current &&
+        query
+      ) {
+        setQuery('')
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [query, setQuery])
+
+  // 统一基于分层时钟计算在线状态，避免 React.memo 卡片状态滞后
+  const onlineMap = React.useMemo(() => {
+    const map = new Map<string, boolean>()
+    for (const s of servers) {
+      map.set(s.id, isOnline(s, now))
+    }
+    return map
+  }, [servers, now])
+
   const sorted = React.useMemo(
-    () =>
-      [...servers].sort(
-        (a, b) =>
-          (a.sort_order ?? 0) - (b.sort_order ?? 0) ||
-          a.name.localeCompare(b.name)
-      ),
-    [servers]
+    () => sortServers(servers, sortBy, sortDir, onlineMap, rates),
+    [servers, sortBy, sortDir, onlineMap, rates]
   )
 
   const filtered = React.useMemo(() => {
-    let list = region === 'all' ? sorted : sorted.filter((s) => s.region === region)
-    if (status === 'online') list = list.filter(isOnline)
-    else if (status === 'offline') list = list.filter((s) => !isOnline(s))
-    const q = query.trim().toLowerCase()
+    let list =
+      region === 'all' ? sorted : sorted.filter((s) => s.region === region)
+    if (status === 'online') {
+      list = list.filter((s) => onlineMap.get(s.id) === true)
+    } else if (status === 'offline') {
+      list = list.filter((s) => onlineMap.get(s.id) !== true)
+    }
+    const q = deferredQuery.trim().toLowerCase()
     if (q) {
       list = list.filter((s) =>
         [s.name, s.server_group, s.os, s.region, s.tags, s.cpu_info]
@@ -54,47 +136,43 @@ export function Dashboard() {
       )
     }
     return list
-  }, [sorted, region, status, query])
+  }, [sorted, region, status, deferredQuery, onlineMap])
 
-  const netNames = React.useMemo(
-    () => ({
-      ct: config?.custom_ct_name || '电信',
-      cu: config?.custom_cu_name || '联通',
-      cm: config?.custom_cm_name || '移动',
-      bd: config?.custom_bd_name || 'BGP',
-    }),
-    [
-      config?.custom_ct_name,
-      config?.custom_cu_name,
-      config?.custom_cm_name,
-      config?.custom_bd_name,
-    ]
-  )
-
-  const showBilling =
-    sysConfig?.show_price !== false && sysConfig?.show_expire !== false
-
+  // 单次遍历计算汇总指标
   const summary = React.useMemo(() => {
-    const online = sorted.filter(isOnline)
-    const cpuSum = online.reduce((acc, s) => acc + (s.cpu ?? 0), 0)
-    return {
-      total: sorted.length,
-      online: online.length,
-      speedIn: online.reduce((acc, s) => acc + (s.net_in_speed ?? 0), 0),
-      speedOut: online.reduce((acc, s) => acc + (s.net_out_speed ?? 0), 0),
-      netRx: sorted.reduce((acc, s) => acc + (s.net_rx ?? 0), 0),
-      netTx: sorted.reduce((acc, s) => acc + (s.net_tx ?? 0), 0),
-      avgCpu: online.length ? cpuSum / online.length : 0,
+    let onlineCount = 0
+    let cpuSum = 0
+    let speedIn = 0
+    let speedOut = 0
+    let netRx = 0
+    let netTx = 0
+    for (const s of servers) {
+      netRx += s.net_rx ?? 0
+      netTx += s.net_tx ?? 0
+      if (onlineMap.get(s.id)) {
+        onlineCount += 1
+        cpuSum += s.cpu ?? 0
+        speedIn += s.net_in_speed ?? 0
+        speedOut += s.net_out_speed ?? 0
+      }
     }
-  }, [sorted])
+    return {
+      total: servers.length,
+      online: onlineCount,
+      speedIn,
+      speedOut,
+      netRx,
+      netTx,
+      avgCpu: onlineCount > 0 ? cpuSum / onlineCount : 0,
+    }
+  }, [servers, onlineMap])
 
-  const [billingNow] = React.useState(() => Date.now())
-
-  // 财务（统一人民币）：仅在节点计费字段或汇率变化时重算，避免每次 WS 推送都全量重算
+  // 财务每小时更新一次时间基准（或计费字段/汇率变化时重算）
+  const billingHourBucket = Math.floor(now / 3_600_000)
   const billingPayload = React.useMemo(() => {
-    if (!showBilling) return ''
+    if (!visibility.showValue) return ''
     return JSON.stringify(
-      sorted.map((s) => ({
+      servers.map((s) => ({
         id: s.id,
         price: s.price,
         currency: s.currency,
@@ -103,10 +181,10 @@ export function Dashboard() {
         tags: s.tags,
       }))
     )
-  }, [sorted, showBilling])
+  }, [servers, visibility.showValue])
 
   const { totalValue, remainingTotal, remainingById } = React.useMemo(() => {
-    if (!showBilling || !billingPayload) {
+    if (!visibility.showValue || !billingPayload) {
       return {
         totalValue: 0,
         remainingTotal: 0,
@@ -121,10 +199,11 @@ export function Dashboard() {
       expire_date?: string
       tags?: string
     }[]
+    const calcNow = billingHourBucket * 3_600_000
     const byId: Record<string, number> = {}
     let total = 0
     for (const item of items) {
-      const value = remainingValueCNY(item, rates, billingNow)
+      const value = remainingValueCNY(item, rates, calcNow)
       byId[item.id] = value
       total += value
     }
@@ -133,53 +212,97 @@ export function Dashboard() {
       remainingTotal: total,
       remainingById: byId,
     }
-  }, [billingPayload, rates, showBilling, billingNow])
+  }, [billingPayload, rates, visibility.showValue, billingHourBucket])
 
-  const regions = Object.entries(regionStats).sort(
-    (a, b) => b[1] - a[1]
-  )
-  const total = config?.site_title || 'Cloudflare Server Monitor'
+  // 优先从实时 servers 列表聚合地区计数，确保与真实节点数一致；空列表时回退 regionStats
+  const regions = React.useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const s of servers) {
+      if (s.region) {
+        counts.set(s.region, (counts.get(s.region) ?? 0) + 1)
+      }
+    }
+    if (counts.size > 0) {
+      return Array.from(counts.entries()).sort((a, b) => b[1] - a[1])
+    }
+    return Object.entries(regionStats).sort((a, b) => b[1] - a[1])
+  }, [servers, regionStats])
+  const siteTitle = config?.site_title || 'Cloudflare Server Monitor'
+  const showRegionDropdown = regions.length > 5
 
-  // 首次加载（配置或节点未就绪且无错误）→ 整页统一骨架屏
-  if ((loading || !config) && !error) {
+  // 仅在节点列表首次加载中且无错误时展示整页骨架屏（配置失败不再阻塞首页）
+  if (loading && !error) {
     return <DashboardSkeleton view={view} />
   }
 
+  const headerSubtitle = (
+    <span className="inline-flex items-center gap-1.5">
+      <span
+        className={
+          connection === 'connected'
+            ? 'inline-block size-1.5 rounded-full bg-[var(--status-online-dot)]'
+            : connection === 'disconnected'
+              ? 'inline-block size-1.5 rounded-full bg-destructive'
+              : 'inline-block size-1.5 rounded-full bg-warning'
+        }
+        aria-hidden="true"
+      />
+      <span>
+        {connection === 'connected'
+          ? '实时监控中'
+          : connection === 'connecting'
+            ? '正在连接实时通道'
+            : connection === 'paused'
+              ? '实时更新已暂停'
+              : '实时连接已断开'}
+      </span>
+      {lastSyncAt ? <span>· 更新于 {timeAgo(lastSyncAt, now)}</span> : null}
+    </span>
+  )
+
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
-      <header className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-xl border bg-card px-4 py-3 shadow-xs">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-            <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <div className="mx-auto w-full max-w-6xl px-3.5 py-4 sm:px-6 sm:py-6 lg:px-8">
+      <SiteHeader
+        leading={
+          <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground sm:size-10">
+            <svg
+              viewBox="0 0 24 24"
+              className="size-4.5 sm:size-5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
               <rect x="2" y="3" width="20" height="7" rx="2" />
               <rect x="2" y="14" width="20" height="7" rx="2" />
               <circle cx="6.5" cy="6.5" r="1" fill="currentColor" />
               <circle cx="6.5" cy="17.5" r="1" fill="currentColor" />
             </svg>
           </div>
-          <div className="min-w-0">
-            {config ? (
-              <h1 className="truncate text-lg font-semibold leading-tight">
-                {total}
-              </h1>
-            ) : (
-              <Skeleton className="h-5 w-32 sm:w-40" />
-            )}
-            <p className="truncate text-xs text-muted-foreground">
-              React · shadcn/ui 主题
-            </p>
-          </div>
-        </div>
-        <div className="ml-auto flex items-center gap-2">
-          <SocialLinks />
-          <Button variant="outline" size="icon" asChild>
-            <a href="/admin#admin" aria-label="管理后台" title="管理后台">
-              <Settings className="size-4" />
-            </a>
+        }
+        title={siteTitle}
+        subtitle={headerSubtitle}
+      />
+
+      {configError && (
+        <div
+          role="alert"
+          className="surface-card mb-3 flex items-center justify-between gap-2 rounded-xl border border-warning/40 px-3.5 py-2 text-xs text-muted-foreground"
+        >
+          <span>站点配置加载失败（已使用默认配置）：{configError}</span>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={retryConfig}
+            className="h-7 shrink-0 px-2 text-xs"
+          >
+            <RefreshCw className="size-3" />
+            重试
           </Button>
-          <ThemeToggle mode={prefs.mode} setMode={(m) => setPref('mode', m)} />
         </div>
-      </header>
+      )}
 
       <SummaryBar
         total={summary.total}
@@ -191,14 +314,17 @@ export function Dashboard() {
         avgCpu={summary.avgCpu}
         totalValueCNY={totalValue}
         remainingValueCNY={remainingTotal}
+        showValue={visibility.showValue}
         connection={connection}
+        onReconnect={reconnect}
+        onFilterOffline={() => setStatus('offline')}
         loading={loading}
       />
 
       {typeof config?.theme_options?.announcement === 'string' &&
         config.theme_options.announcement.trim() &&
         !announcementClosed && (
-          <div className="mt-4 flex items-start gap-2 rounded-xl border bg-card px-4 py-3 text-sm">
+          <div className="surface-card mt-3 flex items-start gap-2 rounded-xl border px-3.5 py-2.5 text-sm sm:mt-4 sm:px-4 sm:py-3">
             <Megaphone className="mt-0.5 size-4 shrink-0 text-primary" />
             <div className="flex-1 whitespace-pre-wrap">
               {config.theme_options.announcement}
@@ -206,7 +332,7 @@ export function Dashboard() {
             <Button
               variant="ghost"
               size="icon"
-              className="size-6"
+              className="size-7 shrink-0"
               onClick={() => setAnnouncementClosed(true)}
               aria-label="关闭公告"
             >
@@ -215,24 +341,26 @@ export function Dashboard() {
           </div>
         )}
 
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
+      {/* 工具栏：移动端优先保证紧凑两行内呈现节点 */}
+      <div className="mt-4 flex flex-col gap-2.5 sm:mt-6 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-center gap-2">
           <Tabs
             value={status}
-            onValueChange={(v) => setStatus(v as 'all' | 'online' | 'offline')}
+            onValueChange={(v) => setStatus(v as StatusFilter)}
           >
             <TabsList>
-              <TabsTrigger value="all" className="flex-none px-3">
+              <TabsTrigger value="all" className="flex-none px-2.5 sm:px-3">
                 全部
               </TabsTrigger>
-              <TabsTrigger value="online" className="flex-none px-3">
+              <TabsTrigger value="online" className="flex-none px-2.5 sm:px-3">
                 在线
               </TabsTrigger>
-              <TabsTrigger value="offline" className="flex-none px-3">
+              <TabsTrigger value="offline" className="flex-none px-2.5 sm:px-3">
                 离线
               </TabsTrigger>
             </TabsList>
           </Tabs>
+
           {loading && regions.length === 0 ? (
             <div className="flex gap-2">
               {Array.from({ length: 3 }).map((_, i) => (
@@ -240,71 +368,149 @@ export function Dashboard() {
               ))}
             </div>
           ) : regions.length > 1 ? (
-            <Tabs value={region} onValueChange={setRegion}>
-              <TabsList className="h-auto flex-wrap">
-                <TabsTrigger value="all" className="flex-none px-3">
-                  全部
-                </TabsTrigger>
-                {regions.map(([code, count]) => (
-                  <TabsTrigger
-                    key={code}
-                    value={code}
-                    className="flex-none px-3"
-                  >
-                    {code} · {count}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </Tabs>
+            <>
+              {/* 移动端或地区数 > 5 时使用下拉菜单，避免工具栏高度膨胀 */}
+              <div className={showRegionDropdown ? 'block' : 'block sm:hidden'}>
+                <DropdownMenu modal={false}>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-9 gap-1.5 text-xs"
+                    >
+                      <Globe className="size-3.5 text-muted-foreground" />
+                      <span>{region === 'all' ? '全部地区' : region}</span>
+                      <ChevronDown className="size-3.5 text-muted-foreground" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="max-h-64 overflow-y-auto">
+                    <DropdownMenuItem onClick={() => setRegion('all')}>
+                      全部地区（{servers.length}）
+                      {region === 'all' && <Check className="ml-auto size-4" />}
+                    </DropdownMenuItem>
+                    {regions.map(([code, count]) => (
+                      <DropdownMenuItem
+                        key={code}
+                        onClick={() => setRegion(code)}
+                      >
+                        {code} · {count}
+                        {region === code && <Check className="ml-auto size-4" />}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+
+              {!showRegionDropdown && (
+                <div className="hidden sm:block">
+                  <Tabs value={region} onValueChange={setRegion}>
+                    <TabsList className="h-auto flex-wrap">
+                      <TabsTrigger value="all" className="flex-none px-3">
+                        全部
+                      </TabsTrigger>
+                      {regions.map(([code, count]) => (
+                        <TabsTrigger
+                          key={code}
+                          value={code}
+                          className="flex-none px-3"
+                        >
+                          {code} · {count}
+                        </TabsTrigger>
+                      ))}
+                    </TabsList>
+                  </Tabs>
+                </div>
+              )}
+            </>
           ) : null}
         </div>
+
         <div className="flex items-center gap-2">
-          <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <div className="relative flex-1 sm:flex-none">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
             <Input
+              ref={searchInputRef}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="搜索节点…"
+              placeholder="搜索节点… (/)"
               aria-label="搜索节点"
-              className="w-44 pl-8"
+              className="w-full pr-7 pl-8 sm:w-48"
             />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label="清空搜索"
+                className="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
           </div>
           <ViewSwitcher value={view} onChange={changeView} />
         </div>
       </div>
 
+      {hasActiveFilters && (
+        <div className="mt-2.5 flex items-center justify-between text-xs text-muted-foreground">
+          <span className="tabular-nums">
+            当前显示 {filtered.length} / 共 {servers.length} 台节点
+          </span>
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="text-primary underline-offset-4 hover:underline"
+          >
+            重置筛选
+          </button>
+        </div>
+      )}
+
       {error && (
         <div
           role="alert"
-          className="mt-6 rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive"
+          className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive sm:mt-6"
         >
-          加载失败：{error}
+          <span>加载失败：{error}</span>
+          <Button variant="outline" size="sm" onClick={reconnect}>
+            重试
+          </Button>
         </div>
       )}
 
       {view === 'table' ? (
-        <div className="mt-6">
+        <div className="mt-4 sm:mt-6">
           <ServerTableLazy
             servers={filtered}
-            showPrice={sysConfig?.show_price !== false}
-            showExpire={sysConfig?.show_expire !== false}
-            showTraffic={sysConfig?.show_tf !== false}
+            onlineMap={onlineMap}
+            now={now}
+            sortBy={sortBy}
+            sortDir={sortDir}
+            onSort={toggleSort}
+            showPrice={visibility.showPrice}
+            showExpire={visibility.showExpire}
+            showTraffic={visibility.showTraffic}
           />
         </div>
       ) : (
-        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-4 grid grid-cols-1 gap-3.5 sm:mt-6 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
           {filtered.map((server) => (
             <ServerCard
               key={server.id}
               server={server}
+              online={onlineMap.get(server.id) ?? false}
+              now={now}
               variant={view === 'ring' ? 'ring' : 'grid'}
               cardStyle={prefs.cardStyle}
-              showPrice={sysConfig?.show_price !== false}
-              showExpire={sysConfig?.show_expire !== false}
-              showValue={showBilling}
+              showPrice={visibility.showPrice}
+              showExpire={visibility.showExpire}
+              showValue={visibility.showValue}
               remainingValue={remainingById[server.id] ?? 0}
-              showTraffic={sysConfig?.show_tf !== false}
-              showThreeNet={sysConfig?.show_three_net_details !== false}
+              showTraffic={visibility.showTraffic}
+              showThreeNet={visibility.showThreeNet}
               netNames={netNames}
             />
           ))}
@@ -312,14 +518,14 @@ export function Dashboard() {
       )}
 
       {!loading && filtered.length === 0 && !error && (
-        <div className="rounded-xl border bg-card py-16 text-center text-sm text-muted-foreground">
-          没有可显示的节点
+        <div className="surface-card mt-4 rounded-xl border py-14 text-center text-sm text-muted-foreground">
+          {hasActiveFilters ? '没有符合筛选条件的节点' : '没有可显示的节点'}
         </div>
       )}
 
       <Footer
         version={config?.version}
-        loading={!config}
+        loading={false}
         text={
           typeof config?.theme_options?.footer === 'string'
             ? config.theme_options.footer

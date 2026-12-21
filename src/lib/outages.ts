@@ -4,47 +4,106 @@ export interface Outage {
   ongoing: boolean
 }
 
+export interface OutageAnalysis {
+  status: 'insufficient' | 'ok'
+  outages: Outage[]
+}
+
+export interface ComputeOutagesOptions {
+  /** 节点当前已被实时心跳确认在线，避免把过期历史快照末端误判为 ongoing 断线 */
+  isLiveOnline?: boolean
+  /** 历史快照的拉取时间，配合 isLiveOnline 界定有效统计末端 */
+  snapshotEnd?: number
+  /** 节点预期上报间隔（毫秒），作为少量样本时的参考下限 */
+  expectedIntervalMs?: number
+}
+
 function medianGap(timestamps: number[]): number {
   if (timestamps.length < 2) return 0
   const gaps: number[] = []
   for (let i = 1; i < timestamps.length; i += 1) {
-    gaps.push(timestamps[i] - timestamps[i - 1])
+    const prev = timestamps[i - 1]
+    const curr = timestamps[i]
+    if (prev !== undefined && curr !== undefined && curr > prev) {
+      gaps.push(curr - prev)
+    }
   }
+  if (gaps.length === 0) return 0
   gaps.sort((a, b) => a - b)
-  return gaps[Math.floor(gaps.length / 2)]
+  const mid = Math.floor(gaps.length / 2)
+  if (gaps.length % 2 === 1) {
+    return gaps[mid] ?? 0
+  }
+  const left = gaps[mid - 1] ?? 0
+  const right = gaps[mid] ?? 0
+  return (left + right) / 2
 }
 
 // 按历史采样的空档估算断线/上报中断。
 // 采样是降采样的，阈值取「中位采样间隔 × 3」，且不低于 3 分钟，避免把正常采样间隔当断线。
+export function analyzeOutages(
+  rows: { timestamp: number }[],
+  since: number,
+  now = Date.now(),
+  options: ComputeOutagesOptions = {}
+): OutageAnalysis {
+  const windowEnd = Math.max(since, now)
+  const seen = new Set<number>()
+  const pts: number[] = []
+
+  for (const row of rows) {
+    const ts = row.timestamp
+    if (!Number.isFinite(ts) || ts < since || ts > windowEnd || seen.has(ts)) {
+      continue
+    }
+    seen.add(ts)
+    pts.push(ts)
+  }
+
+  if (pts.length === 0) {
+    return { status: 'insufficient', outages: [] }
+  }
+
+  pts.sort((a, b) => a - b)
+
+  const gap = medianGap(pts)
+  const baseInterval =
+    options.expectedIntervalMs && options.expectedIntervalMs > 0
+      ? Math.min(gap || options.expectedIntervalMs, options.expectedIntervalMs * 2)
+      : gap
+  const threshold = Math.max(baseInterval * 3, 180_000)
+
+  const out: Outage[] = []
+  const firstTs = pts[0] ?? since
+  // 从首条有效采样开始检测空档，避免把“节点刚接入监控”或“历史保留截断”误报为大段断线
+  let cursor = firstTs
+
+  for (const ts of pts) {
+    if (ts - cursor > threshold) {
+      out.push({ start: cursor, end: ts, ongoing: false })
+    }
+    cursor = Math.max(cursor, ts)
+  }
+
+  // 若节点当前被实时 WS 确认在线，不因历史快照滞后而误报 ongoing 断线
+  if (!options.isLiveOnline && windowEnd - cursor > threshold) {
+    out.push({ start: cursor, end: windowEnd, ongoing: true })
+  }
+
+  return { status: 'ok', outages: out }
+}
+
 export function computeOutages(
   rows: { timestamp: number }[],
   since: number,
-  now = Date.now()
+  now = Date.now(),
+  options?: ComputeOutagesOptions
 ): Outage[] {
-  const pts = rows
-    .filter((p) => Number.isFinite(p.timestamp))
-    .sort((a, b) => a.timestamp - b.timestamp)
-  if (pts.length === 0) return []
-
-  const gap = medianGap(pts.map((p) => p.timestamp))
-  const threshold = Math.max(gap * 3, 180_000)
-
-  const out: Outage[] = []
-  // 只有单条采样时无法判断起点之前是否已接入监控，仅检测该采样之后是否持续中断
-  let cursor = pts.length === 1 ? pts[0].timestamp : Math.min(since, now)
-  for (const p of pts) {
-    if (p.timestamp - cursor > threshold) {
-      out.push({ start: cursor, end: p.timestamp, ongoing: false })
-    }
-    cursor = Math.max(cursor, p.timestamp)
-  }
-  if (now - cursor > threshold) {
-    out.push({ start: cursor, end: now, ongoing: true })
-  }
-  return out
+  return analyzeOutages(rows, since, now, options).outages
 }
 
 export function formatDuration(ms: number): string {
+  if (!Number.isFinite(ms) || ms <= 0) return '0 分钟'
   const minutes = Math.round(ms / 60000)
   if (minutes < 60) return `${minutes} 分钟`
   const hours = Math.floor(minutes / 60)

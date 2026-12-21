@@ -1,4 +1,6 @@
-// OS 图标：复用 CF-Server-Monitor 自带的 /os-icons/（同源，无需打包）
+import { assetUrl } from './api.ts'
+
+// OS 图标：复用 CF-Server-Monitor 自带的 /os-icons/（支持同源及跨域 apiBase）
 const OS_ICON_BASE = '/os-icons/'
 
 const OS_CONFIGS: { image: string; keywords: string[] }[] = [
@@ -39,8 +41,8 @@ export function osIconUrl(osString?: string): string {
   const input = String(osString || '').toLowerCase()
   for (const config of OS_CONFIGS) {
     if (config.keywords.some((k) => input.includes(k))) {
-      return `${OS_ICON_BASE}${config.image}`
+      return assetUrl(`${OS_ICON_BASE}${config.image}`)
     }
   }
-  return `${OS_ICON_BASE}os-unknown.svg`
+  return assetUrl(`${OS_ICON_BASE}os-unknown.svg`)
 }

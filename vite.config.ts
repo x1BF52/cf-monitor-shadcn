@@ -1,32 +1,34 @@
 import { fileURLToPath, URL } from 'node:url'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import { defineConfig } from 'vite'
-
-// 本地 dev 时把 API / WS 代理到真实的 CF-Server-Monitor，便于联调。
-// 可用 VITE_API_TARGET 覆盖，例如 VITE_API_TARGET=http://127.0.0.1:8787 npm run dev
-const API_TARGET = process.env.VITE_API_TARGET ?? 'https://status.ggaag.com'
-
-const proxy = {
-  '/api': { target: API_TARGET, changeOrigin: true, ws: true },
-  '/flags': { target: API_TARGET, changeOrigin: true },
-  '/os-icons': { target: API_TARGET, changeOrigin: true },
-}
+import { defineConfig, loadEnv } from 'vite'
 
 // CF-Server-Monitor 主题：产物必须是根目录 index.html + assets/
-export default defineConfig({
-  plugins: [react(), tailwindcss()],
-  base: '/',
-  resolve: {
-    alias: {
-      '@': fileURLToPath(new URL('./src', import.meta.url)),
+// 本地联调可通过 .env.local 或环境变量指定 VITE_API_TARGET（默认本地 Worker http://127.0.0.1:8787）
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '')
+  const apiTarget = env.VITE_API_TARGET || 'http://127.0.0.1:8787'
+
+  const proxy = {
+    '/api': { target: apiTarget, changeOrigin: true, ws: true },
+    '/flags': { target: apiTarget, changeOrigin: true },
+    '/os-icons': { target: apiTarget, changeOrigin: true },
+  }
+
+  return {
+    plugins: [react(), tailwindcss()],
+    base: '/',
+    resolve: {
+      alias: {
+        '@': fileURLToPath(new URL('./src', import.meta.url)),
+      },
     },
-  },
-  server: { proxy },
-  preview: { proxy },
-  build: {
-    outDir: 'dist',
-    assetsDir: 'assets',
-    emptyOutDir: true,
-  },
+    server: { proxy },
+    preview: { proxy },
+    build: {
+      outDir: 'dist',
+      assetsDir: 'assets',
+      emptyOutDir: true,
+    },
+  }
 })

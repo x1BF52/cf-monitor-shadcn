@@ -1,4 +1,6 @@
-import { Link } from 'react-router-dom'
+import * as React from 'react'
+import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
 
 import { Badge } from '@/components/ui/badge'
 import {
@@ -9,14 +11,15 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import type { SortDir, SortField } from '@/hooks/use-server-filters'
 import {
   formatBytes,
   formatExpiry,
   formatMB,
   formatPrice,
   formatSpeed,
+  formatTrafficPercent,
   formatUptime,
-  isOnline,
   trafficLimitBytes,
   trafficUsedBytes,
   usedPercent,
@@ -24,108 +27,318 @@ import {
 import type { Server } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
+type SortableColumn = Exclude<SortField, 'default'>
+
+function SortableHead({
+  label,
+  field,
+  sortBy,
+  sortDir,
+  onSort,
+  align = 'right',
+}: {
+  label: string
+  field: SortableColumn
+  sortBy: SortField
+  sortDir: SortDir
+  onSort: (field: SortableColumn) => void
+  align?: 'left' | 'right'
+}) {
+  const active = sortBy === field
+  const ariaSort = active
+    ? sortDir === 'asc'
+      ? 'ascending'
+      : 'descending'
+    : 'none'
+
+  return (
+    <TableHead
+      aria-sort={ariaSort}
+      className={cn(
+        'whitespace-nowrap bg-[var(--surface-elevated)] font-medium',
+        align === 'right' && 'text-right'
+      )}
+    >
+      <button
+        type="button"
+        onClick={() => onSort(field)}
+        className={cn(
+          'inline-flex items-center gap-1 rounded px-1 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground',
+          active && 'text-foreground',
+          align === 'right' && 'ml-auto flex-row-reverse'
+        )}
+      >
+        <span>{label}</span>
+        {active ? (
+          sortDir === 'asc' ? (
+            <ArrowUp className="size-3.5 text-primary" />
+          ) : (
+            <ArrowDown className="size-3.5 text-primary" />
+          )
+        ) : (
+          <ArrowUpDown className="size-3 opacity-40" />
+        )}
+      </button>
+    </TableHead>
+  )
+}
+
+const ServerTableRow = React.memo(function ServerTableRow({
+  server,
+  online,
+  now,
+  showPrice,
+  showExpire,
+  showTraffic,
+  onSelect,
+}: {
+  server: Server
+  online: boolean
+  now: number
+  showPrice: boolean
+  showExpire: boolean
+  showTraffic: boolean
+  onSelect: (id: string) => void
+}) {
+  const cpu =
+    typeof server.cpu === 'number' && Number.isFinite(server.cpu)
+      ? server.cpu
+      : 0
+  const ram = usedPercent(server.ram_used, server.ram_total)
+  const disk = usedPercent(server.disk_used, server.disk_total)
+  const limit = trafficLimitBytes(server.traffic_limit)
+  const used = trafficUsedBytes(server)
+  const trafficPct = limit ? Math.min(100, (used / limit) * 100) : 0
+  const expiry = formatExpiry(server.expire_date, now)
+
+  const handleRowClick = (e: React.MouseEvent<HTMLTableRowElement>) => {
+    if (e.target instanceof Element && e.target.closest('a, button')) return
+    onSelect(server.id)
+  }
+
+  return (
+    <TableRow
+      onClick={handleRowClick}
+      className="cursor-pointer transition-colors hover:bg-muted/50"
+    >
+      <TableCell className="max-w-52">
+        <Link
+          to={`/server/${encodeURIComponent(server.id)}`}
+          state={{ fromDashboard: true }}
+          className="block truncate font-medium hover:underline"
+          title={server.name}
+        >
+          {server.name}
+        </Link>
+        <div className="truncate text-xs text-muted-foreground">
+          {server.server_group || '未分组'}
+          {server.region ? ` · ${server.region}` : ''}
+        </div>
+      </TableCell>
+      <TableCell>
+        <Badge variant={online ? 'success' : 'destructive'}>
+          {online && (
+            <span
+              className="size-1.5 rounded-full bg-[var(--status-online-dot)]"
+              aria-hidden="true"
+            />
+          )}
+          {online ? '在线' : '离线'}
+        </Badge>
+      </TableCell>
+      <TableCell className="text-right font-medium tabular-nums">
+        {cpu.toFixed(1)}%
+      </TableCell>
+      <TableCell className="text-right tabular-nums">
+        <div className="font-medium">{ram.toFixed(0)}%</div>
+        <div className="text-[11px] text-muted-foreground">
+          {formatMB(server.ram_used)} / {formatMB(server.ram_total)}
+        </div>
+      </TableCell>
+      <TableCell className="text-right tabular-nums">
+        <div className="font-medium">{disk.toFixed(0)}%</div>
+        <div className="text-[11px] text-muted-foreground">
+          {formatMB(server.disk_used)} / {formatMB(server.disk_total)}
+        </div>
+      </TableCell>
+      <TableCell className="text-right tabular-nums">
+        {formatSpeed(server.net_in_speed)}
+      </TableCell>
+      <TableCell className="text-right tabular-nums">
+        {formatSpeed(server.net_out_speed)}
+      </TableCell>
+      {showTraffic && (
+        <TableCell className="text-right tabular-nums">
+          <div className="font-medium">
+            {limit ? formatTrafficPercent(trafficPct) : '无限'}
+          </div>
+          <div className="text-[11px] text-muted-foreground">
+            {limit
+              ? `${formatBytes(used)} / ${formatBytes(limit)}`
+              : formatBytes(used)}
+          </div>
+        </TableCell>
+      )}
+      {showPrice && (
+        <TableCell className="text-right tabular-nums">
+          {formatPrice(server.price, server.currency, server.billing_cycle)}
+        </TableCell>
+      )}
+      {showExpire && (
+        <TableCell
+          className={cn(
+            'text-right tabular-nums',
+            expiry.tone === 'destructive' && 'font-medium text-destructive',
+            expiry.tone === 'warning' &&
+              'font-medium text-[var(--status-warning-foreground)]'
+          )}
+        >
+          {expiry.text}
+        </TableCell>
+      )}
+      <TableCell className="text-right tabular-nums">
+        {formatUptime(server.boot_time, now)}
+      </TableCell>
+    </TableRow>
+  )
+})
+
 export function ServerTable({
   servers,
+  onlineMap,
+  now,
+  sortBy = 'default',
+  sortDir = 'desc',
+  onSort = () => undefined,
   showPrice = true,
   showExpire = true,
   showTraffic = true,
 }: {
   servers: Server[]
+  onlineMap: Map<string, boolean>
+  now: number
+  sortBy?: SortField
+  sortDir?: SortDir
+  onSort?: (field: SortableColumn) => void
   showPrice?: boolean
   showExpire?: boolean
   showTraffic?: boolean
 }) {
+  const navigate = useNavigate()
+  const handleSelect = React.useCallback(
+    (id: string) => {
+      navigate(`/server/${encodeURIComponent(id)}`, {
+        state: { fromDashboard: true },
+      })
+    },
+    [navigate]
+  )
+
   return (
-    <div className="rounded-xl border bg-card">
+    <div className="surface-card overflow-hidden rounded-xl border shadow-xs">
       <Table>
         <TableHeader>
-          <TableRow>
-            <TableHead>节点</TableHead>
-            <TableHead>状态</TableHead>
-            <TableHead>CPU</TableHead>
-            <TableHead>内存</TableHead>
-            <TableHead>磁盘</TableHead>
-            <TableHead>下行</TableHead>
-            <TableHead>上行</TableHead>
-            {showTraffic && <TableHead>流量</TableHead>}
-            {showPrice && <TableHead>价格</TableHead>}
-            {showExpire && <TableHead>到期</TableHead>}
-            <TableHead>运行</TableHead>
+          <TableRow className="hover:bg-transparent">
+            <SortableHead
+              label="节点"
+              field="name"
+              sortBy={sortBy}
+              sortDir={sortDir}
+              onSort={onSort}
+              align="left"
+            />
+            <SortableHead
+              label="状态"
+              field="status"
+              sortBy={sortBy}
+              sortDir={sortDir}
+              onSort={onSort}
+              align="left"
+            />
+            <SortableHead
+              label="CPU"
+              field="cpu"
+              sortBy={sortBy}
+              sortDir={sortDir}
+              onSort={onSort}
+            />
+            <SortableHead
+              label="内存"
+              field="ram"
+              sortBy={sortBy}
+              sortDir={sortDir}
+              onSort={onSort}
+            />
+            <SortableHead
+              label="磁盘"
+              field="disk"
+              sortBy={sortBy}
+              sortDir={sortDir}
+              onSort={onSort}
+            />
+            <SortableHead
+              label="下行"
+              field="netIn"
+              sortBy={sortBy}
+              sortDir={sortDir}
+              onSort={onSort}
+            />
+            <SortableHead
+              label="上行"
+              field="netOut"
+              sortBy={sortBy}
+              sortDir={sortDir}
+              onSort={onSort}
+            />
+            {showTraffic && (
+              <SortableHead
+                label="流量"
+                field="traffic"
+                sortBy={sortBy}
+                sortDir={sortDir}
+                onSort={onSort}
+              />
+            )}
+            {showPrice && (
+              <SortableHead
+                label="价格"
+                field="price"
+                sortBy={sortBy}
+                sortDir={sortDir}
+                onSort={onSort}
+              />
+            )}
+            {showExpire && (
+              <SortableHead
+                label="到期"
+                field="expire"
+                sortBy={sortBy}
+                sortDir={sortDir}
+                onSort={onSort}
+              />
+            )}
+            <SortableHead
+              label="运行"
+              field="uptime"
+              sortBy={sortBy}
+              sortDir={sortDir}
+              onSort={onSort}
+            />
           </TableRow>
         </TableHeader>
         <TableBody>
-          {servers.map((s) => {
-            const online = isOnline(s)
-            const ram = usedPercent(s.ram_used, s.ram_total)
-            const disk = usedPercent(s.disk_used, s.disk_total)
-            const limit = trafficLimitBytes(s.traffic_limit)
-            const used = trafficUsedBytes(s)
-            const expiry = formatExpiry(s.expire_date)
-            return (
-              <TableRow key={s.id} className="cursor-pointer">
-                <TableCell>
-                  <Link
-                    to={`/server/${s.id}`}
-                    className="font-medium hover:underline"
-                  >
-                    {s.name}
-                  </Link>
-                  <div className="text-xs text-muted-foreground">
-                    {s.server_group || '未分组'}
-                  </div>
-                </TableCell>
-                <TableCell>
-                  <Badge variant={online ? 'success' : 'destructive'}>
-                    {online ? '在线' : '离线'}
-                  </Badge>
-                </TableCell>
-                <TableCell className="tabular-nums">
-                  {(s.cpu ?? 0).toFixed(1)}%
-                </TableCell>
-                <TableCell className="tabular-nums">
-                  {formatMB(s.ram_used)} / {formatMB(s.ram_total)}（
-                  {ram.toFixed(0)}%）
-                </TableCell>
-                <TableCell className="tabular-nums">
-                  {formatMB(s.disk_used)} / {formatMB(s.disk_total)}（
-                  {disk.toFixed(0)}%）
-                </TableCell>
-                <TableCell className="tabular-nums">
-                  {formatSpeed(s.net_in_speed)}
-                </TableCell>
-                <TableCell className="tabular-nums">
-                  {formatSpeed(s.net_out_speed)}
-                </TableCell>
-                {showTraffic && (
-                  <TableCell className="tabular-nums">
-                    {limit
-                      ? `${formatBytes(used)} / ${formatBytes(limit)}`
-                      : '无限'}
-                  </TableCell>
-                )}
-                {showPrice && (
-                  <TableCell className="tabular-nums">
-                    {formatPrice(s.price, s.currency, s.billing_cycle)}
-                  </TableCell>
-                )}
-                {showExpire && (
-                  <TableCell
-                    className={cn(
-                      'tabular-nums',
-                      expiry.tone === 'destructive' && 'text-destructive',
-                      expiry.tone === 'warning' &&
-                        'text-amber-600 dark:text-amber-400'
-                    )}
-                  >
-                    {expiry.text}
-                  </TableCell>
-                )}
-                <TableCell className="tabular-nums">
-                  {formatUptime(s.boot_time)}
-                </TableCell>
-              </TableRow>
-            )
-          })}
+          {servers.map((server) => (
+            <ServerTableRow
+              key={server.id}
+              server={server}
+              online={onlineMap.get(server.id) ?? false}
+              now={now}
+              showPrice={showPrice}
+              showExpire={showExpire}
+              showTraffic={showTraffic}
+              onSelect={handleSelect}
+            />
+          ))}
         </TableBody>
       </Table>
     </div>
