@@ -1,6 +1,6 @@
 import { Footer } from '@/components/footer'
-import { ServerCardSkeleton } from '@/components/server-card'
 import { ServerCardCompactSkeleton } from '@/components/server-card-compact'
+import { ServerCardSkeleton } from '@/components/server-card-skeleton'
 import { SummaryBar } from '@/components/summary-bar'
 import { TableSkeleton } from '@/components/table-skeleton'
 import { Skeleton } from '@/components/ui/skeleton'

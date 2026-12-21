@@ -12,8 +12,8 @@ import * as React from 'react'
 import { AccessGate } from '@/components/access-gate'
 import { DashboardSkeleton } from '@/components/dashboard-skeleton'
 import { Footer } from '@/components/footer'
-import { ServerCard } from '@/components/server-card'
 import { ServerCardCompact } from '@/components/server-card-compact'
+import { ServerCardGridLazy } from '@/components/server-card-lazy'
 import { ServerTableLazy } from '@/components/server-table-lazy'
 import { SiteHeader } from '@/components/site-header'
 import { SummaryBar } from '@/components/summary-bar'
@@ -178,52 +178,30 @@ export function Dashboard() {
     }
   }, [servers, onlineMap])
 
-  // 财务每小时更新一次时间基准（或计费字段/汇率变化时重算）
+  // 财务每小时更新一次时间基准；直接线性计算，零 JSON 序列化/反序列化与 ref render 读写
   const billingHourBucket = Math.floor(now / 3_600_000)
-  const billingPayload = React.useMemo(() => {
-    if (!visibility.showValue) return ''
-    return JSON.stringify(
-      servers.map((s) => ({
-        id: s.id,
-        price: s.price,
-        currency: s.currency,
-        billing_cycle: s.billing_cycle,
-        expire_date: s.expire_date,
-        tags: s.tags,
-      }))
-    )
-  }, [servers, visibility.showValue])
-
   const { totalValue, remainingTotal, remainingById } = React.useMemo(() => {
-    if (!visibility.showValue || !billingPayload) {
+    if (!visibility.showValue || servers.length === 0) {
       return {
         totalValue: 0,
         remainingTotal: 0,
         remainingById: {} as Record<string, number>,
       }
     }
-    const items = JSON.parse(billingPayload) as {
-      id: string
-      price?: string | number
-      currency?: string
-      billing_cycle?: string
-      expire_date?: string
-      tags?: string
-    }[]
     const calcNow = billingHourBucket * 3_600_000
     const byId: Record<string, number> = {}
     let total = 0
-    for (const item of items) {
-      const value = remainingValueCNY(item, rates, calcNow)
-      byId[item.id] = value
+    for (const s of servers) {
+      const value = remainingValueCNY(s, rates, calcNow)
+      byId[s.id] = value
       total += value
     }
     return {
-      totalValue: sumTotalValueCNY(items, rates),
+      totalValue: sumTotalValueCNY(servers, rates),
       remainingTotal: total,
       remainingById: byId,
     }
-  }, [billingPayload, rates, visibility.showValue, billingHourBucket])
+  }, [servers, rates, visibility.showValue, billingHourBucket])
 
   // 优先从实时 servers 列表聚合地区计数，确保与真实节点数一致；空列表时回退 regionStats
   const regions = React.useMemo(() => {
@@ -548,27 +526,21 @@ export function Dashboard() {
           ))}
         </div>
       ) : (
-        <div className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
-          {filtered.map((server) => (
-            <ServerCard
-              key={server.id}
-              server={server}
-              online={onlineMap.get(server.id) ?? false}
-              now={now}
-              variant={view === 'ring' ? 'ring' : 'grid'}
-              cardStyle={prefs.cardStyle}
-              showPrice={visibility.showPrice}
-              showExpire={visibility.showExpire}
-              showValue={visibility.showValue}
-              remainingValue={remainingById[server.id] ?? 0}
-              showTraffic={visibility.showTraffic}
-              showThreeNet={visibility.showThreeNet}
-              pingStyle={prefs.pingStyle}
-              latencyWindow={config?.latency_window}
-              netNames={netNames}
-            />
-          ))}
-        </div>
+        <ServerCardGridLazy
+          servers={filtered}
+          onlineMap={onlineMap}
+          now={now}
+          variant={view === 'ring' ? 'ring' : 'grid'}
+          showPrice={visibility.showPrice}
+          showExpire={visibility.showExpire}
+          showValue={visibility.showValue}
+          remainingById={remainingById}
+          showTraffic={visibility.showTraffic}
+          showThreeNet={visibility.showThreeNet}
+          pingStyle={prefs.pingStyle}
+          latencyWindow={config?.latency_window}
+          netNames={netNames}
+        />
       )}
 
       {!loading && filtered.length === 0 && !error && (

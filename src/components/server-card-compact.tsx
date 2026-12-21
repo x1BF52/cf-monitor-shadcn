@@ -32,10 +32,22 @@ import type { Server } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 let detailPreloaded = false
-function preloadServerDetail() {
-  if (detailPreloaded) return
-  detailPreloaded = true
-  void import('@/pages/server-detail')
+let preloadTimer: ReturnType<typeof setTimeout> | null = null
+
+function schedulePreloadServerDetail() {
+  if (detailPreloaded || preloadTimer) return
+  preloadTimer = setTimeout(() => {
+    preloadTimer = null
+    if (detailPreloaded) return
+    detailPreloaded = true
+    void import('@/pages/server-detail')
+  }, 180)
+}
+
+function cancelPreloadServerDetail() {
+  if (!preloadTimer) return
+  clearTimeout(preloadTimer)
+  preloadTimer = null
 }
 
 function flagUrl(region?: string): string | null {
@@ -110,8 +122,9 @@ function ServerCardCompactBase({
       <Link
         to={href}
         state={{ fromDashboard: true }}
-        onPointerEnter={preloadServerDetail}
-        onFocus={preloadServerDetail}
+        onPointerEnter={schedulePreloadServerDetail}
+        onPointerLeave={cancelPreloadServerDetail}
+        onFocus={schedulePreloadServerDetail}
         className="group block"
       >
         <Card className="flex-row items-center justify-between gap-3 px-4 py-3 shadow-none transition-[border-color,box-shadow] duration-150 hover:border-destructive/50 hover:shadow-xs">
@@ -175,8 +188,9 @@ function ServerCardCompactBase({
     <Link
       to={href}
       state={{ fromDashboard: true }}
-      onPointerEnter={preloadServerDetail}
-      onFocus={preloadServerDetail}
+      onPointerEnter={schedulePreloadServerDetail}
+      onPointerLeave={cancelPreloadServerDetail}
+      onFocus={schedulePreloadServerDetail}
       className="group block"
     >
       <Card className="gap-0 px-4 py-3.5 shadow-none transition-[border-color,box-shadow] duration-150 hover:border-foreground/25 hover:shadow-xs sm:px-5">

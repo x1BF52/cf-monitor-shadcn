@@ -13,7 +13,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { AccessGate } from '@/components/access-gate'
 import { DetailSkeleton } from '@/components/detail-skeleton'
 import { Footer } from '@/components/footer'
-import { HistoryChart } from '@/components/history-chart'
+import { HistoryChartLazy } from '@/components/history-chart-lazy'
 import { OsIcon } from '@/components/os-icon'
 import { HeaderActions } from '@/components/site-header'
 import { Badge } from '@/components/ui/badge'
@@ -321,8 +321,9 @@ function ServerDetailContent({ id }: { id: string }) {
   const limitBytes = trafficLimitBytes(server.traffic_limit)
   const trafficPercent = trafficPercentRaw(usedBytes, limitBytes)
   const expiry = formatExpiry(server.expire_date, now)
+  const billingCalcNow = Math.floor(now / 3_600_000) * 3_600_000
   const remainingValue = visibility.showValue
-    ? remainingValueCNY(server, rates, now)
+    ? remainingValueCNY(server, rates, billingCalcNow)
     : 0
   const tags = (server.tags || '')
     .split(',')
@@ -636,7 +637,7 @@ function ServerDetailContent({ id }: { id: string }) {
             </div>
           </CardHeader>
           <CardContent className="px-4 sm:px-5">
-            <HistoryChart
+            <HistoryChartLazy
               history={history}
               hours={hours}
               onHoursChange={setHours}
