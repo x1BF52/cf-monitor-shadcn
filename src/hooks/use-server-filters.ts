@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 
 import { parseExpiryEndMs, parsePriceInfo, type ExchangeRates } from '@/lib/finance'
 import {
+  parseBootTimeMs,
   trafficLimitBytes,
   trafficUsedBytes,
   usedPercent,
@@ -99,10 +100,10 @@ function numericValue(
       if (!server.expire_date) return null
       return parseExpiryEndMs(server.expire_date)
     }
-    case 'uptime':
-      return typeof server.boot_time === 'number' && server.boot_time > 0
-        ? -server.boot_time
-        : null
+    case 'uptime': {
+      const bootMs = parseBootTimeMs(server.boot_time)
+      return bootMs !== null ? -bootMs : null
+    }
     default:
       return null
   }

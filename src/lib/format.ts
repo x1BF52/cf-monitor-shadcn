@@ -109,14 +109,19 @@ export function formatPercentSmart(
   return `${Math.round(percent)}%`
 }
 
+export function parseBootTimeMs(bootTime?: number | string): number | null {
+  const bt = toFiniteNumber(bootTime)
+  if (bt === null || bt <= 0) return null
+  // 兼容秒级与毫秒级时间戳
+  return bt < 1e12 ? bt * 1000 : bt
+}
+
 export function formatUptime(
   bootTime?: number | string,
   now = Date.now()
 ): string {
-  const bt = toFiniteNumber(bootTime)
-  if (bt === null || bt <= 0) return '-'
-  // 兼容秒级与毫秒级时间戳
-  const bootMs = bt < 1e12 ? bt * 1000 : bt
+  const bootMs = parseBootTimeMs(bootTime)
+  if (bootMs === null) return '-'
   const seconds = Math.floor((now - bootMs) / 1000)
   if (seconds <= 0) return '-'
   const days = Math.floor(seconds / 86400)
@@ -125,6 +130,55 @@ export function formatUptime(
   if (days > 0) return `${days}天 ${hours}小时`
   if (hours > 0) return `${hours}小时 ${minutes}分`
   return `${minutes}分钟`
+}
+
+// 兼容 D1 返回的 "0" / "1" / 0 / 1 / boolean 标志，避免非空字符串 "0" 被误判为 true
+export function isFlagEnabled(value: unknown): boolean {
+  if (value === true || value === 1) return true
+  if (typeof value === 'string') {
+    const trimmed = value.trim().toLowerCase()
+    return trimmed === '1' || trimmed === 'true'
+  }
+  return false
+}
+
+// 解析 CF-Server-Monitor 上报的 GPU 字段（支持 JSON 数组/对象字符串与纯文本）
+export function formatGpuInfo(raw?: unknown): string {
+  if (raw === null || raw === undefined) return ''
+  if (Array.isArray(raw)) {
+    const names = raw
+      .map((item) => {
+        if (typeof item === 'string') return item.trim()
+        if (item && typeof item === 'object') {
+          const rec = item as Record<string, unknown>
+          const name =
+            typeof rec.name === 'string'
+              ? rec.name.trim()
+              : typeof rec.model === 'string'
+                ? rec.model.trim()
+                : ''
+          const util = toFiniteNumber(rec.info ?? rec.utilization ?? rec.util)
+          if (!name) return ''
+          return util !== null && util > 0 ? `${name} (${util.toFixed(0)}%)` : name
+        }
+        return ''
+      })
+      .filter(Boolean)
+    return names.join(' / ')
+  }
+  if (typeof raw !== 'string') return ''
+  const trimmed = raw.trim()
+  if (!trimmed || trimmed === '[]' || trimmed === '{}') return ''
+  if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+    try {
+      const parsed: unknown = JSON.parse(trimmed)
+      if (Array.isArray(parsed)) return formatGpuInfo(parsed)
+      if (parsed && typeof parsed === 'object') return formatGpuInfo([parsed])
+    } catch {
+      return trimmed
+    }
+  }
+  return trimmed
 }
 
 export function timeAgo(ts?: number | string, now = Date.now()): string {

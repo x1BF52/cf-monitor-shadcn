@@ -9,8 +9,11 @@ import {
   insertGapBreaksWithThreshold,
 } from '../src/lib/chart-utils.ts'
 import {
+  formatGpuInfo,
   formatSpeedCompact,
   getUsageTone,
+  isFlagEnabled,
+  parseBootTimeMs,
   trafficPercentRaw,
 } from '../src/lib/format.ts'
 import { analyzeOutages } from '../src/lib/outages.ts'
@@ -100,5 +103,25 @@ describe('chart-utils & format regressions', () => {
     assert.equal(getUsageTone(89.9), 'warning')
     assert.equal(getUsageTone(90), 'destructive')
     assert.equal(Math.round(trafficPercentRaw(1280, 1000)), 128)
+  })
+
+  it('parses D1 string boolean flags, JSON gpu_info arrays, and string boot_time accurately', () => {
+    assert.equal(isFlagEnabled('1'), true)
+    assert.equal(isFlagEnabled(1), true)
+    assert.equal(isFlagEnabled('0'), false)
+    assert.equal(isFlagEnabled(0), false)
+    assert.equal(isFlagEnabled(''), false)
+
+    assert.equal(
+      formatGpuInfo('[{"name":"Microsoft Basic Render Driver","info":0,"id":"0"}]'),
+      'Microsoft Basic Render Driver'
+    )
+    assert.equal(
+      formatGpuInfo('[{"name":"RTX 4090","info":42,"id":"0"}]'),
+      'RTX 4090 (42%)'
+    )
+    assert.equal(formatGpuInfo('[]'), '')
+    assert.equal(parseBootTimeMs('1797656397822'), 1797656397822)
+    assert.equal(parseBootTimeMs('1700000000'), 1700000000000)
   })
 })

@@ -28,12 +28,14 @@ import { formatCNY, remainingValueCNY } from '@/lib/finance'
 import {
   formatBytes,
   formatExpiry,
+  formatGpuInfo,
   formatMB,
   formatPrice,
   formatSpeed,
   formatTrafficPercent,
   formatUptime,
   getUsageBarClass,
+  isFlagEnabled,
   isOnline,
   timeAgo,
   trafficLimitBytes,
@@ -280,14 +282,17 @@ export function ServerDetail() {
     (typeof server.disk.read_bps === 'number' ||
       typeof server.disk.write_bps === 'number')
 
+  const hasV4 = isFlagEnabled(server.ip_v4)
+  const hasV6 = isFlagEnabled(server.ip_v6)
   const ipProtocol =
-    server.ip_v4 && server.ip_v6
+    hasV4 && hasV6
       ? 'IPv4 / IPv6'
-      : server.ip_v4
+      : hasV4
         ? '仅 IPv4'
-        : server.ip_v6
+        : hasV6
           ? '仅 IPv6'
           : ''
+  const gpuText = formatGpuInfo(server.gpu_info)
 
   const subtitleParts = [
     server.server_group || '未分组',
@@ -399,9 +404,7 @@ export function ServerDetail() {
                 {server.cpu_cores ? (
                   <DetailRow label="核心数" value={`${server.cpu_cores} 核`} />
                 ) : null}
-                {server.gpu_info && (
-                  <DetailRow label="显卡" value={server.gpu_info} />
-                )}
+                {gpuText && <DetailRow label="显卡" value={gpuText} />}
                 {server.os && (
                   <DetailRow
                     label="操作系统"
@@ -675,7 +678,7 @@ export function ServerDetail() {
                     {(hasPrice || hasExpire) && (
                       <DetailRow
                         label="自动续费"
-                        value={String(server.auto_renewal) === '1' ? '是' : '否'}
+                        value={isFlagEnabled(server.auto_renewal) ? '是' : '否'}
                       />
                     )}
                   </div>
