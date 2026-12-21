@@ -2,6 +2,7 @@ import * as React from 'react'
 import { Globe } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
+import { ServerGroupTag } from '@/components/server-group-tag'
 import { MetricBar } from '@/components/metric-bar'
 import { OsIcon } from '@/components/os-icon'
 import { RingGauge } from '@/components/ring-gauge'
@@ -132,16 +133,16 @@ function ServerCardBase({
           <div className="flex min-w-0 items-center gap-2">
             <Flag region={server.region} />
             <div className="min-w-0">
-              <div
-                className={cn(
-                  'truncate font-semibold leading-tight',
-                  !online && 'text-muted-foreground'
-                )}
-              >
-                {server.name}
-              </div>
-              <div className="truncate text-xs text-muted-foreground">
-                {server.server_group || '未分组'}
+              <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+                <div
+                  className={cn(
+                    'min-w-0 flex-1 truncate font-semibold leading-tight',
+                    !online && 'text-muted-foreground'
+                  )}
+                >
+                  {server.name}
+                </div>
+                <ServerGroupTag group={server.server_group} />
               </div>
             </div>
           </div>

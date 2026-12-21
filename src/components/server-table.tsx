@@ -2,6 +2,7 @@ import * as React from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 
+import { ServerGroupTag } from '@/components/server-group-tag'
 import { Badge } from '@/components/ui/badge'
 import {
   Table,
@@ -123,17 +124,19 @@ const ServerTableRow = React.memo(function ServerTableRow({
       className="cursor-pointer transition-colors hover:bg-muted/50"
     >
       <TableCell className="max-w-52">
-        <Link
-          to={`/server/${encodeURIComponent(server.id)}`}
-          state={{ fromDashboard: true }}
-          className="block truncate font-medium hover:underline"
-          title={server.name}
-        >
-          {server.name}
-        </Link>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <Link
+            to={`/server/${encodeURIComponent(server.id)}`}
+            state={{ fromDashboard: true }}
+            className="min-w-0 flex-1 truncate font-medium hover:underline"
+            title={server.name}
+          >
+            {server.name}
+          </Link>
+          <ServerGroupTag group={server.server_group} />
+        </div>
         <div className="truncate text-xs text-muted-foreground">
-          {server.server_group || '未分组'}
-          {server.region ? ` · ${server.region}` : ''}
+          {server.region || '—'}
         </div>
       </TableCell>
       <TableCell>

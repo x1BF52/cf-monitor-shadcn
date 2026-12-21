@@ -3,6 +3,7 @@ import { Globe } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 import { OsIcon } from '@/components/os-icon'
+import { ServerGroupTag } from '@/components/server-group-tag'
 import { Card } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -134,9 +135,12 @@ function ServerCardCompactBase({
               aria-hidden="true"
             />
             <MiniFlag region={server.region} />
-            <span className="truncate text-sm font-medium text-muted-foreground">
-              {server.name}
-            </span>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="min-w-0 flex-1 truncate text-sm font-medium text-muted-foreground">
+                {server.name}
+              </span>
+              <ServerGroupTag group={server.server_group} />
+            </div>
           </div>
           <span className="shrink-0 text-xs text-destructive/90 tabular-nums">
             {server.last_updated
@@ -203,13 +207,14 @@ function ServerCardCompactBase({
             />
             <MiniFlag region={server.region} />
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-1.5">
+              <div className="flex min-w-0 items-center gap-1.5">
                 <span
-                  className="truncate text-sm font-semibold tracking-tight"
+                  className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight"
                   title={server.name}
                 >
                   {server.name}
                 </span>
+                <ServerGroupTag group={server.server_group} />
               </div>
               <div className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-muted-foreground tabular-nums">
                 {hasBillingLine ? (
@@ -233,7 +238,7 @@ function ServerCardCompactBase({
                   <>
                     <OsIcon os={server.os} className="size-3 shrink-0" />
                     <span className="truncate">
-                      {server.server_group || server.os || '未分组'}
+                      {server.os || '未知系统'}
                     </span>
                   </>
                 )}

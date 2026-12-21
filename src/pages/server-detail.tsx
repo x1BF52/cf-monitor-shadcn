@@ -15,6 +15,7 @@ import { DetailSkeleton } from '@/components/detail-skeleton'
 import { Footer } from '@/components/footer'
 import { HistoryChartLazy } from '@/components/history-chart-lazy'
 import { OsIcon } from '@/components/os-icon'
+import { ServerGroupTag } from '@/components/server-group-tag'
 import { HeaderActions } from '@/components/site-header'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -357,7 +358,6 @@ function ServerDetailContent({ id }: { id: string }) {
   const gpuText = formatGpuInfo(server.gpu_info)
 
   const subtitleParts = [
-    server.server_group || '未分组',
     server.region || null,
     server.boot_time ? `运行 ${formatUptime(server.boot_time, now)}` : null,
     `更新于 ${timeAgo(server.last_updated, now)}`,
@@ -385,6 +385,7 @@ function ServerDetailContent({ id }: { id: string }) {
           <h1 className="text-lg font-semibold tracking-tight break-words sm:text-xl">
             {server.name}
           </h1>
+          <ServerGroupTag group={server.server_group} />
           <Badge
             variant={online ? 'success' : 'destructive'}
             className="shrink-0"
