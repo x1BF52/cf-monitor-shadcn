@@ -31,7 +31,7 @@
 打开 CF-Server-Monitor 管理后台 → **系统设置 → 主题**，直接填入下面的地址保存即可：
 
 ```text
-https://github.com/x1BF52/cf-monitor-shadcn/tree/build
+https://github.com/x1BF52/cfsm-theme-not-nezha/tree/build
 ```
 
 > 💡 **为什么是 `/tree/build`？**  

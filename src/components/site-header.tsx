@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { useApp } from '@/hooks/use-app'
 import { adminUrl } from '@/lib/api'
 
-const DEFAULT_GITHUB = 'https://github.com/x1BF52/cf-monitor-shadcn'
+const DEFAULT_GITHUB = 'https://github.com/x1BF52/cfsm-theme-not-nezha'
 
 function GitHubIcon({ className }: { className?: string }) {
   return (

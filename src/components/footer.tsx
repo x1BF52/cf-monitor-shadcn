@@ -23,7 +23,7 @@ export function Footer({
       <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
         {text && <span className="text-foreground/80">{text}</span>}
         <a
-          href="https://github.com/x1BF52/cf-monitor-shadcn"
+          href="https://github.com/x1BF52/cfsm-theme-not-nezha"
           target="_blank"
           rel="noreferrer"
           className="underline-offset-4 hover:text-foreground hover:underline"
