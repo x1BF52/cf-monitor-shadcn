@@ -35,6 +35,73 @@ function readSafeHttpUrl(value: unknown): string {
   }
 }
 
+export function HeaderActions() {
+  const { config, prefs, setPref } = useApp()
+  const options = config?.theme_options || {}
+  const github = readSafeHttpUrl(options.github) || DEFAULT_GITHUB
+  const afdian = readSafeHttpUrl(options.afdian)
+  const adminHref = adminUrl()
+
+  return (
+    <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+      {github && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-8 sm:size-9"
+          asChild
+        >
+          <a
+            href={github}
+            target="_blank"
+            rel="noreferrer"
+            aria-label="GitHub"
+            title="GitHub"
+          >
+            <GitHubIcon className="size-4" />
+          </a>
+        </Button>
+      )}
+      {afdian && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-8 sm:size-9"
+          asChild
+        >
+          <a
+            href={afdian}
+            target="_blank"
+            rel="noreferrer"
+            aria-label="爱发电"
+            title="爱发电"
+          >
+            <Heart className="size-4" />
+          </a>
+        </Button>
+      )}
+      <Button
+        variant="ghost"
+        size="icon"
+        className="size-8 sm:size-9"
+        asChild
+      >
+        <a href={adminHref} aria-label="管理后台" title="管理后台">
+          <Settings className="size-4" />
+        </a>
+      </Button>
+      <ThemeToggle
+        mode={prefs.mode}
+        setMode={(m) => setPref('mode', m)}
+        surface={prefs.surface}
+        setSurface={(s) => setPref('surface', s)}
+        pingStyle={prefs.pingStyle}
+        setPingStyle={(p) => setPref('pingStyle', p)}
+      />
+    </div>
+  )
+}
+
 // 无框极简顶栏：全端直接展示紧凑图标按钮，不再套多余的「…」二次菜单
 export function SiteHeader({
   leading,
@@ -47,19 +114,13 @@ export function SiteHeader({
   badge?: React.ReactNode
   subtitle?: React.ReactNode
 }) {
-  const { config, prefs, setPref } = useApp()
-  const options = config?.theme_options || {}
-  const github = readSafeHttpUrl(options.github) || DEFAULT_GITHUB
-  const afdian = readSafeHttpUrl(options.afdian)
-  const adminHref = adminUrl()
-
   return (
     <header className="mb-5 flex items-center justify-between gap-2 py-1 sm:mb-6 sm:gap-3">
-      <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+      <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
         {leading}
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <h1 className="truncate text-base font-semibold tracking-tight sm:text-lg">
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <h1 className="min-w-0 truncate text-base font-semibold tracking-tight sm:text-lg">
               {title}
             </h1>
             {badge}
@@ -72,62 +133,7 @@ export function SiteHeader({
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
-        {github && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-8 sm:size-9"
-            asChild
-          >
-            <a
-              href={github}
-              target="_blank"
-              rel="noreferrer"
-              aria-label="GitHub"
-              title="GitHub"
-            >
-              <GitHubIcon className="size-4" />
-            </a>
-          </Button>
-        )}
-        {afdian && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-8 sm:size-9"
-            asChild
-          >
-            <a
-              href={afdian}
-              target="_blank"
-              rel="noreferrer"
-              aria-label="爱发电"
-              title="爱发电"
-            >
-              <Heart className="size-4" />
-            </a>
-          </Button>
-        )}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-8 sm:size-9"
-          asChild
-        >
-          <a href={adminHref} aria-label="管理后台" title="管理后台">
-            <Settings className="size-4" />
-          </a>
-        </Button>
-        <ThemeToggle
-          mode={prefs.mode}
-          setMode={(m) => setPref('mode', m)}
-          surface={prefs.surface}
-          setSurface={(s) => setPref('surface', s)}
-          pingStyle={prefs.pingStyle}
-          setPingStyle={(p) => setPref('pingStyle', p)}
-        />
-      </div>
+      <HeaderActions />
     </header>
   )
 }

@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   BadgeDollarSign,
   CheckCircle2,
+  Cpu,
   RefreshCw,
 } from 'lucide-react'
 import * as React from 'react'
@@ -12,7 +13,7 @@ import { DetailSkeleton } from '@/components/detail-skeleton'
 import { Footer } from '@/components/footer'
 import { HistoryChart } from '@/components/history-chart'
 import { OsIcon } from '@/components/os-icon'
-import { SiteHeader } from '@/components/site-header'
+import { HeaderActions } from '@/components/site-header'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -56,7 +57,7 @@ function HeaderFlag({ region }: { region?: string }) {
     <img
       src={url}
       alt={region}
-      className="h-3.5 w-5 shrink-0 rounded-[2px] object-cover ring-1 ring-border/40"
+      className="h-4 w-6 shrink-0 rounded-[2px] object-cover ring-1 ring-border/40"
       onError={() => setFailedUrl(url)}
     />
   )
@@ -101,7 +102,8 @@ function CompactMetric({
   )
 }
 
-function SpecItem({
+// 整齐的键值详情行：左固定标签、右自然换行显示完整信息，不裁切不拥挤
+function DetailRow({
   label,
   value,
   icon,
@@ -111,14 +113,12 @@ function SpecItem({
   icon?: React.ReactNode
 }) {
   return (
-    <div className="min-w-0 max-w-full">
-      <div className="text-[11px] text-muted-foreground">{label}</div>
-      <div className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-foreground tabular-nums">
+    <div className="flex items-start justify-between gap-4 py-2 text-xs">
+      <span className="w-20 shrink-0 text-muted-foreground">{label}</span>
+      <span className="flex min-w-0 flex-1 items-center justify-end gap-1.5 text-right font-medium break-words text-foreground tabular-nums">
         {icon}
-        <span className="truncate" title={value}>
-          {value}
-        </span>
-      </div>
+        <span className="min-w-0 break-words">{value}</span>
+      </span>
     </div>
   )
 }
@@ -198,21 +198,19 @@ export function ServerDetail() {
     if (serverError) {
       return (
         <div className="mx-auto w-full max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6 lg:px-8">
-          <SiteHeader
-            leading={
-              <Button
-                variant="outline"
-                size="icon"
-                className="size-8 shrink-0 shadow-none sm:size-9"
-                onClick={handleBack}
-                aria-label="返回"
-              >
-                <ArrowLeft className="size-4" />
-              </Button>
-            }
-            title="节点详情"
-            subtitle="加载失败"
-          />
+          <header className="mb-4 flex items-center justify-between gap-2 py-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="-ml-2 h-8 gap-1.5 px-2 text-muted-foreground hover:text-foreground"
+              onClick={handleBack}
+            >
+              <ArrowLeft className="size-4" />
+              <span>返回</span>
+            </Button>
+            <HeaderActions />
+          </header>
+
           <div
             role="alert"
             className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive"
@@ -296,27 +294,36 @@ export function ServerDetail() {
       ? `${server.cpu_cores} 核`
       : ''
 
+  const subtitleParts = [
+    server.server_group || '未分组',
+    server.region || null,
+    server.boot_time ? `运行 ${formatUptime(server.boot_time, now)}` : null,
+    `更新于 ${timeAgo(server.last_updated, now)}`,
+  ].filter((part): part is string => Boolean(part))
+
   return (
-    <div className="mx-auto w-full max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6 lg:px-8">
-      <SiteHeader
-        leading={
-          <Button
-            variant="outline"
-            size="icon"
-            className="size-8 shrink-0 shadow-none sm:size-9"
-            onClick={handleBack}
-            aria-label="返回"
-          >
-            <ArrowLeft className="size-4" />
-          </Button>
-        }
-        title={
-          <span className="inline-flex min-w-0 items-center gap-2">
-            <HeaderFlag region={server.region} />
-            <span className="truncate">{server.name}</span>
-          </span>
-        }
-        badge={
+    <div className="mx-auto w-full max-w-5xl px-3.5 py-3.5 sm:px-6 sm:py-6 lg:px-8">
+      {/* 第 1 层：极轻顶栏导航（与节点标题分离，避免手机端挤压名称） */}
+      <header className="mb-3 flex items-center justify-between gap-2 py-0.5 sm:mb-4">
+        <Button
+          variant="ghost"
+          size="sm"
+          className="-ml-2 h-8 gap-1.5 px-2 text-muted-foreground hover:text-foreground"
+          onClick={handleBack}
+        >
+          <ArrowLeft className="size-4" />
+          <span>返回</span>
+        </Button>
+        <HeaderActions />
+      </header>
+
+      {/* 第 2 层：独占整行宽度的节点标题区 */}
+      <section className="mb-4 space-y-1 px-0.5 sm:mb-5">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+          <HeaderFlag region={server.region} />
+          <h1 className="text-lg font-semibold tracking-tight break-words sm:text-xl">
+            {server.name}
+          </h1>
           <Badge
             variant={online ? 'success' : 'destructive'}
             className="shrink-0"
@@ -329,52 +336,21 @@ export function ServerDetail() {
             )}
             {online ? '在线' : '离线'}
           </Badge>
-        }
-        subtitle={
-          <>
-            {server.server_group || '未分组'}
-            {server.region ? ` · ${server.region}` : ''}
-            {` · 更新于 ${timeAgo(server.last_updated, now)}`}
-          </>
-        }
-      />
+        </div>
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
+          {subtitleParts.map((part, idx) => (
+            <React.Fragment key={`${part}-${idx}`}>
+              {idx > 0 && <span aria-hidden="true">·</span>}
+              <span>{part}</span>
+            </React.Fragment>
+          ))}
+        </div>
+      </section>
 
       <div className="space-y-4">
-        {/* 1. 无框硬件与系统规格带（哪吒风，省去底部整张系统信息大卡） */}
-        <section
-          aria-label="硬件与系统规格"
-          className="flex flex-wrap gap-x-5 gap-y-2.5 px-0.5 sm:gap-x-7"
-        >
-          {server.boot_time ? (
-            <SpecItem
-              label="运行时长"
-              value={formatUptime(server.boot_time, now)}
-            />
-          ) : null}
-          {server.os ? (
-            <SpecItem
-              label="系统"
-              value={server.os}
-              icon={<OsIcon os={server.os} className="size-3.5 shrink-0" />}
-            />
-          ) : null}
-          {server.arch ? <SpecItem label="架构" value={server.arch} /> : null}
-          {cpuSpec ? <SpecItem label="CPU" value={cpuSpec} /> : null}
-          {server.gpu_info ? (
-            <SpecItem label="GPU" value={server.gpu_info} />
-          ) : null}
-          {server.kernel_version ? (
-            <SpecItem label="内核" value={server.kernel_version} />
-          ) : null}
-          {ipProtocol ? <SpecItem label="网络栈" value={ipProtocol} /> : null}
-          {server.agent_version ? (
-            <SpecItem label="探针" value={server.agent_version} />
-          ) : null}
-        </section>
-
-        {/* 2. 合并后的紧凑实时概览卡（4 列资源条 + 4 格运行摘要 + 实时三网） */}
-        <Card className="gap-0 py-4 shadow-none">
-          <CardContent className="space-y-4 px-4 sm:px-5">
+        {/* 1. 紧凑实时概览卡（资源条 + 运行摘要 + 实时三网） */}
+        <Card className="gap-0 py-3.5 shadow-none sm:py-4">
+          <CardContent className="space-y-3.5 px-4 sm:px-5">
             <div className="grid grid-cols-2 gap-x-4 gap-y-3.5 sm:grid-cols-4 sm:gap-x-6">
               <CompactMetric
                 label="CPU"
@@ -412,7 +388,7 @@ export function ServerDetail() {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 border-t border-border/60 pt-3.5 text-xs tabular-nums sm:grid-cols-4 sm:gap-x-6">
+            <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 border-t border-border/60 pt-3 text-xs tabular-nums sm:grid-cols-4 sm:gap-x-6">
               <div className="min-w-0">
                 <div className="text-[11px] text-muted-foreground">实时网速</div>
                 <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 font-medium text-foreground">
@@ -518,7 +494,7 @@ export function ServerDetail() {
           </CardContent>
         </Card>
 
-        {/* 3. 历史趋势（瘦身后直接进入首屏） */}
+        {/* 2. 历史指标（直入首屏） */}
         <Card className="shadow-none">
           <CardHeader className="pb-0">
             <CardTitle className="flex items-center gap-2 text-sm font-semibold text-foreground">
@@ -540,7 +516,7 @@ export function ServerDetail() {
           </CardContent>
         </Card>
 
-        {/* 4. 断线记录（无断线时单行，有记录时展开） */}
+        {/* 3. 断线记录（无断线时单行，有记录时展开） */}
         <Card
           className={cn(
             'shadow-none',
@@ -618,82 +594,131 @@ export function ServerDetail() {
           )}
         </Card>
 
-        {/* 5. 计费与流量（精简横排，无数据项自动省略） */}
-        {hasBillingInfo && (
+        {/* 4. 系统与硬件 + 计费与流量（统一整齐键值行排版，桌面端双栏对称） */}
+        <div
+          className={cn(
+            'grid grid-cols-1 gap-4',
+            hasBillingInfo && 'lg:grid-cols-2'
+          )}
+        >
           <Card className="gap-0 py-4 shadow-none">
-            <CardContent className="space-y-3 px-4 sm:px-5">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
-                <BadgeDollarSign className="size-3.5 text-muted-foreground" />
-                <span>计费与流量</span>
+            <CardContent className="px-4 sm:px-5">
+              <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                <Cpu className="size-3.5 text-muted-foreground" />
+                <span>系统与硬件</span>
               </div>
-
-              <div className="flex flex-wrap gap-x-6 gap-y-2.5">
-                {hasPrice && <SpecItem label="价格" value={priceText} />}
-                {visibility.showValue && remainingValue > 0 && (
-                  <SpecItem
-                    label="剩余价值"
-                    value={formatCNY(remainingValue)}
-                  />
-                )}
-                {hasExpire && (
-                  <SpecItem
-                    label="到期"
-                    value={
-                      expiry.tone === 'destructive'
-                        ? expiry.text
-                        : expiry.text === '永久'
-                          ? server.expire_date || '永久'
-                          : `${server.expire_date}（${expiry.text}）`
+              <div className="divide-y divide-border/50">
+                {server.os && (
+                  <DetailRow
+                    label="操作系统"
+                    value={server.os}
+                    icon={
+                      <OsIcon os={server.os} className="size-3.5 shrink-0" />
                     }
                   />
                 )}
-                {(hasPrice || hasExpire) && (
-                  <SpecItem
-                    label="自动续费"
-                    value={String(server.auto_renewal) === '1' ? '是' : '否'}
-                  />
+                {cpuSpec && <DetailRow label="处理器" value={cpuSpec} />}
+                {server.gpu_info && (
+                  <DetailRow label="显卡" value={server.gpu_info} />
                 )}
-                {visibility.showTraffic && (
-                  <SpecItem
-                    label="本月流量"
-                    value={
-                      limitBytes
-                        ? `${formatBytes(usedBytes)} / ${formatBytes(limitBytes)}`
-                        : `${formatBytes(usedBytes)} / 无限`
-                    }
+                {server.kernel_version && (
+                  <DetailRow label="内核" value={server.kernel_version} />
+                )}
+                {server.arch && <DetailRow label="架构" value={server.arch} />}
+                {ipProtocol && <DetailRow label="网络栈" value={ipProtocol} />}
+                {server.boot_time ? (
+                  <DetailRow
+                    label="运行时长"
+                    value={formatUptime(server.boot_time, now)}
                   />
+                ) : null}
+                {server.agent_version && (
+                  <DetailRow label="探针版本" value={server.agent_version} />
                 )}
               </div>
-
-              {visibility.showTraffic && limitBytes && (
-                <div className="space-y-1 pt-0.5">
-                  <div className="flex items-center justify-between text-[11px] text-muted-foreground tabular-nums">
-                    <span>月流量配额</span>
-                    <span className="font-medium text-foreground">
-                      {formatTrafficPercent(trafficPercent)}
-                    </span>
-                  </div>
-                  <Progress
-                    value={trafficPercent}
-                    aria-label={`月流量配额 ${formatTrafficPercent(trafficPercent)}`}
-                    indicatorClassName={usageTone(trafficPercent)}
-                    className="h-[3px]"
-                  />
-                </div>
-              )}
-
-              {tags.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 pt-0.5">
-                  {tags.map((tag) => (
-                    <Badge key={tag} variant="secondary" className="text-[11px]">
-                      {tag}
-                    </Badge>
-                  ))}
-                </div>
-              )}
             </CardContent>
           </Card>
-        )}
+
+          {hasBillingInfo && (
+            <Card className="gap-0 py-4 shadow-none">
+              <CardContent className="px-4 sm:px-5">
+                <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                  <BadgeDollarSign className="size-3.5 text-muted-foreground" />
+                  <span>计费与流量</span>
+                </div>
+
+                <div className="divide-y divide-border/50">
+                  {hasPrice && <DetailRow label="价格" value={priceText} />}
+                  {visibility.showValue && remainingValue > 0 && (
+                    <DetailRow
+                      label="剩余价值"
+                      value={formatCNY(remainingValue)}
+                    />
+                  )}
+                  {hasExpire && (
+                    <DetailRow
+                      label="到期时间"
+                      value={
+                        expiry.tone === 'destructive'
+                          ? expiry.text
+                          : expiry.text === '永久'
+                            ? server.expire_date || '永久'
+                            : `${server.expire_date}（${expiry.text}）`
+                      }
+                    />
+                  )}
+                  {(hasPrice || hasExpire) && (
+                    <DetailRow
+                      label="自动续费"
+                      value={String(server.auto_renewal) === '1' ? '是' : '否'}
+                    />
+                  )}
+                  {visibility.showTraffic && (
+                    <DetailRow
+                      label="本月流量"
+                      value={
+                        limitBytes
+                          ? `${formatBytes(usedBytes)} / ${formatBytes(limitBytes)}`
+                          : `${formatBytes(usedBytes)} / 无限`
+                      }
+                    />
+                  )}
+                </div>
+
+                {visibility.showTraffic && limitBytes && (
+                  <div className="mt-3 space-y-1 border-t border-border/50 pt-3">
+                    <div className="flex items-center justify-between text-[11px] text-muted-foreground tabular-nums">
+                      <span>月流量配额</span>
+                      <span className="font-medium text-foreground">
+                        {formatTrafficPercent(trafficPercent)}
+                      </span>
+                    </div>
+                    <Progress
+                      value={trafficPercent}
+                      aria-label={`月流量配额 ${formatTrafficPercent(trafficPercent)}`}
+                      indicatorClassName={usageTone(trafficPercent)}
+                      className="h-[3px]"
+                    />
+                  </div>
+                )}
+
+                {tags.length > 0 && (
+                  <div className="mt-3 flex flex-wrap gap-1.5 border-t border-border/50 pt-3">
+                    {tags.map((tag) => (
+                      <Badge
+                        key={tag}
+                        variant="secondary"
+                        className="text-[11px]"
+                      >
+                        {tag}
+                      </Badge>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
+        </div>
       </div>
 
       <Footer
