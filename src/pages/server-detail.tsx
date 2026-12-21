@@ -1,31 +1,27 @@
-import * as React from 'react'
-
 import {
   Activity,
   ArrowLeft,
   BadgeDollarSign,
   CheckCircle2,
-  Cpu,
-  HardDrive,
-  MemoryStick,
   RefreshCw,
 } from 'lucide-react'
+import * as React from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 
 import { DetailSkeleton } from '@/components/detail-skeleton'
 import { Footer } from '@/components/footer'
 import { HistoryChart } from '@/components/history-chart'
-import { MetricBar } from '@/components/metric-bar'
 import { OsIcon } from '@/components/os-icon'
 import { SiteHeader } from '@/components/site-header'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Progress } from '@/components/ui/progress'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { Separator } from '@/components/ui/separator'
 import { useApp } from '@/hooks/use-app'
 import { useNow } from '@/hooks/use-now'
 import { useServerDetail } from '@/hooks/use-server-detail'
+import { assetUrl } from '@/lib/api'
 import { formatCNY, remainingValueCNY } from '@/lib/finance'
 import {
   formatBytes,
@@ -42,15 +38,87 @@ import {
   usedPercent,
 } from '@/lib/format'
 import { analyzeOutages, formatDuration } from '@/lib/outages'
+import { buildServerCarriers, lossLevel } from '@/lib/three-net'
 import { cn } from '@/lib/utils'
 
-function Stat({ label, value }: { label: string; value: string }) {
+function flagUrl(region?: string): string | null {
+  if (!region) return null
+  const code = region.trim().toLowerCase()
+  if (!/^[a-z]{2}$/.test(code)) return null
+  return assetUrl(`/flags/${code}.svg`)
+}
+
+function HeaderFlag({ region }: { region?: string }) {
+  const url = flagUrl(region)
+  const [failedUrl, setFailedUrl] = React.useState<string | null>(null)
+  if (!url || failedUrl === url) return null
   return (
-    <div className="flex items-center justify-between gap-4 text-sm">
-      <span className="shrink-0 text-muted-foreground">{label}</span>
-      <span className="truncate text-right font-medium tabular-nums">
-        {value}
-      </span>
+    <img
+      src={url}
+      alt={region}
+      className="h-3.5 w-5 shrink-0 rounded-[2px] object-cover ring-1 ring-border/40"
+      onError={() => setFailedUrl(url)}
+    />
+  )
+}
+
+function usageTone(value: number): string {
+  if (value >= 85) return 'bg-destructive'
+  if (value >= 65) return 'bg-warning'
+  return 'bg-[var(--status-online-dot)]'
+}
+
+function CompactMetric({
+  label,
+  value,
+  sub,
+  percent,
+}: {
+  label: string
+  value: string
+  sub?: string
+  percent: number
+}) {
+  const safe = Math.min(100, Math.max(0, Number.isFinite(percent) ? percent : 0))
+  return (
+    <div className="min-w-0 space-y-1.5">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-xs text-muted-foreground">{label}</span>
+        <span className="text-sm font-semibold tabular-nums">{value}</span>
+      </div>
+      <Progress
+        value={safe}
+        aria-label={`${label} ${value}`}
+        indicatorClassName={usageTone(safe)}
+        className="h-[3px]"
+      />
+      {sub ? (
+        <div className="truncate text-[11px] text-muted-foreground tabular-nums">
+          {sub}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function SpecItem({
+  label,
+  value,
+  icon,
+}: {
+  label: string
+  value: string
+  icon?: React.ReactNode
+}) {
+  return (
+    <div className="min-w-0 max-w-full">
+      <div className="text-[11px] text-muted-foreground">{label}</div>
+      <div className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-foreground tabular-nums">
+        {icon}
+        <span className="truncate" title={value}>
+          {value}
+        </span>
+      </div>
     </div>
   )
 }
@@ -116,6 +184,14 @@ export function ServerDetail() {
     server?.report_interval,
   ])
 
+  const carriers = React.useMemo(() => {
+    if (!server || !visibility.showThreeNet) return []
+    return buildServerCarriers(server, netNames, {
+      bucketCount: 12,
+      windowHours: 2,
+    }).filter((c) => c.ping.kind === 'ok' || c.ping.kind === 'timeout')
+  }, [server, visibility.showThreeNet, netNames])
+
   if (!id) return null
 
   if (!server) {
@@ -127,6 +203,7 @@ export function ServerDetail() {
               <Button
                 variant="outline"
                 size="icon"
+                className="size-8 shrink-0 shadow-none sm:size-9"
                 onClick={handleBack}
                 aria-label="返回"
               >
@@ -168,14 +245,13 @@ export function ServerDetail() {
 
   const cpu =
     typeof server.cpu === 'number' && Number.isFinite(server.cpu)
-      ? server.cpu
+      ? Math.min(100, Math.max(0, server.cpu))
       : 0
   const ramPercent = usedPercent(server.ram_used, server.ram_total)
   const diskPercent = usedPercent(server.disk_used, server.disk_total)
   const swapPercent = usedPercent(server.swap_used, server.swap_total)
-
-  const limitBytes = trafficLimitBytes(server.traffic_limit)
   const usedBytes = trafficUsedBytes(server)
+  const limitBytes = trafficLimitBytes(server.traffic_limit)
   const trafficPercent = limitBytes
     ? Math.min(100, (usedBytes / limitBytes) * 100)
     : 0
@@ -188,11 +264,37 @@ export function ServerDetail() {
     .map((t) => t.trim())
     .filter(Boolean)
 
-  const showBillingCard =
-    visibility.showPrice ||
-    visibility.showExpire ||
+  const priceText = visibility.showPrice
+    ? formatPrice(server.price, server.currency, server.billing_cycle)
+    : ''
+  const hasPrice = Boolean(priceText && priceText !== '-')
+  const hasExpire = Boolean(visibility.showExpire && server.expire_date)
+  const hasBillingInfo =
+    hasPrice ||
+    (visibility.showValue && remainingValue > 0) ||
+    hasExpire ||
     visibility.showTraffic ||
     tags.length > 0
+
+  const hasDiskIo =
+    server.disk != null &&
+    (typeof server.disk.read_bps === 'number' ||
+      typeof server.disk.write_bps === 'number')
+
+  const ipProtocol =
+    server.ip_v4 && server.ip_v6
+      ? 'IPv4 / IPv6'
+      : server.ip_v4
+        ? '仅 IPv4'
+        : server.ip_v6
+          ? '仅 IPv6'
+          : ''
+
+  const cpuSpec = server.cpu_info
+    ? `${server.cpu_info}${server.cpu_cores ? ` · ${server.cpu_cores} 核` : ''}`
+    : server.cpu_cores
+      ? `${server.cpu_cores} 核`
+      : ''
 
   return (
     <div className="mx-auto w-full max-w-5xl px-3.5 py-4 sm:px-6 sm:py-6 lg:px-8">
@@ -201,16 +303,24 @@ export function ServerDetail() {
           <Button
             variant="outline"
             size="icon"
+            className="size-8 shrink-0 shadow-none sm:size-9"
             onClick={handleBack}
             aria-label="返回"
-            className="shrink-0"
           >
             <ArrowLeft className="size-4" />
           </Button>
         }
-        title={server.name}
+        title={
+          <span className="inline-flex min-w-0 items-center gap-2">
+            <HeaderFlag region={server.region} />
+            <span className="truncate">{server.name}</span>
+          </span>
+        }
         badge={
-          <Badge variant={online ? 'success' : 'destructive'}>
+          <Badge
+            variant={online ? 'success' : 'destructive'}
+            className="shrink-0"
+          >
             {online && (
               <span
                 className="size-1.5 rounded-full bg-[var(--status-online-dot)]"
@@ -230,69 +340,186 @@ export function ServerDetail() {
       />
 
       <div className="space-y-4">
-        {/* 1. 核心诊断：实时资源与运行状态 */}
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <Card>
-            <CardHeader className="pb-0">
-              <CardTitle className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                <Cpu className="size-4 text-muted-foreground" /> 资源占用
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <MetricBar
+        {/* 1. 无框硬件与系统规格带（哪吒风，省去底部整张系统信息大卡） */}
+        <section
+          aria-label="硬件与系统规格"
+          className="flex flex-wrap gap-x-5 gap-y-2.5 px-0.5 sm:gap-x-7"
+        >
+          {server.boot_time ? (
+            <SpecItem
+              label="运行时长"
+              value={formatUptime(server.boot_time, now)}
+            />
+          ) : null}
+          {server.os ? (
+            <SpecItem
+              label="系统"
+              value={server.os}
+              icon={<OsIcon os={server.os} className="size-3.5 shrink-0" />}
+            />
+          ) : null}
+          {server.arch ? <SpecItem label="架构" value={server.arch} /> : null}
+          {cpuSpec ? <SpecItem label="CPU" value={cpuSpec} /> : null}
+          {server.gpu_info ? (
+            <SpecItem label="GPU" value={server.gpu_info} />
+          ) : null}
+          {server.kernel_version ? (
+            <SpecItem label="内核" value={server.kernel_version} />
+          ) : null}
+          {ipProtocol ? <SpecItem label="网络栈" value={ipProtocol} /> : null}
+          {server.agent_version ? (
+            <SpecItem label="探针" value={server.agent_version} />
+          ) : null}
+        </section>
+
+        {/* 2. 合并后的紧凑实时概览卡（4 列资源条 + 4 格运行摘要 + 实时三网） */}
+        <Card className="gap-0 py-4 shadow-none">
+          <CardContent className="space-y-4 px-4 sm:px-5">
+            <div className="grid grid-cols-2 gap-x-4 gap-y-3.5 sm:grid-cols-4 sm:gap-x-6">
+              <CompactMetric
                 label="CPU"
-                percent={cpu}
                 value={`${cpu.toFixed(1)}%`}
+                sub={
+                  server.cpu_cores
+                    ? `${server.cpu_cores} 核`
+                    : server.load_avg
+                      ? `负载 ${server.load_avg.split(' ')[0]}`
+                      : undefined
+                }
+                percent={cpu}
               />
-              <MetricBar
+              <CompactMetric
                 label="内存"
-                detail={`${formatMB(server.ram_used)} / ${formatMB(server.ram_total)}`}
-                percent={ramPercent}
                 value={`${ramPercent.toFixed(0)}%`}
+                sub={`${formatMB(server.ram_used)} / ${formatMB(server.ram_total)}`}
+                percent={ramPercent}
               />
-              <MetricBar
-                label="磁盘"
-                detail={`${formatMB(server.disk_used)} / ${formatMB(server.disk_total)}`}
-                percent={diskPercent}
+              <CompactMetric
+                label="存储"
                 value={`${diskPercent.toFixed(0)}%`}
+                sub={`${formatMB(server.disk_used)} / ${formatMB(server.disk_total)}`}
+                percent={diskPercent}
               />
-              <MetricBar
+              <CompactMetric
                 label="Swap"
-                detail={`${formatMB(server.swap_used)} / ${formatMB(server.swap_total)}`}
-                percent={swapPercent}
-                value={`${swapPercent.toFixed(0)}%`}
+                value={server.swap_total ? `${swapPercent.toFixed(0)}%` : '—'}
+                sub={
+                  server.swap_total
+                    ? `${formatMB(server.swap_used)} / ${formatMB(server.swap_total)}`
+                    : '未启用'
+                }
+                percent={server.swap_total ? swapPercent : 0}
               />
-            </CardContent>
-          </Card>
+            </div>
 
-          <Card>
-            <CardHeader className="pb-0">
-              <CardTitle className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                <HardDrive className="size-4 text-muted-foreground" /> 运行状态
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              <Stat label="下行速率" value={formatSpeed(server.net_in_speed)} />
-              <Stat label="上行速率" value={formatSpeed(server.net_out_speed)} />
-              <Stat label="累计下载" value={formatBytes(server.net_rx)} />
-              <Stat label="累计上传" value={formatBytes(server.net_tx)} />
-              <Separator className="my-2" />
-              <Stat label="负载 (1/5/15)" value={server.load_avg || '-'} />
-              <Stat label="进程数" value={`${server.processes ?? '-'}`} />
-              <Stat
-                label="TCP / UDP"
-                value={`${server.tcp_conn ?? '-'} / ${server.udp_conn ?? '-'}`}
-              />
-              <Stat
-                label="运行时长"
-                value={formatUptime(server.boot_time, now)}
-              />
-            </CardContent>
-          </Card>
-        </div>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 border-t border-border/60 pt-3.5 text-xs tabular-nums sm:grid-cols-4 sm:gap-x-6">
+              <div className="min-w-0">
+                <div className="text-[11px] text-muted-foreground">实时网速</div>
+                <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 font-medium text-foreground">
+                  <span>↓ {formatSpeed(server.net_in_speed)}</span>
+                  <span className="text-muted-foreground">
+                    ↑ {formatSpeed(server.net_out_speed)}
+                  </span>
+                </div>
+              </div>
 
-        {/* 2. 历史趋势（排障优先前置） */}
-        <Card>
+              <div className="min-w-0">
+                <div className="text-[11px] text-muted-foreground">累计流量</div>
+                <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2 font-medium text-foreground">
+                  <span>↓ {formatBytes(server.net_rx)}</span>
+                  <span className="text-muted-foreground">
+                    ↑ {formatBytes(server.net_tx)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="min-w-0">
+                <div className="text-[11px] text-muted-foreground">
+                  负载 (1/5/15)
+                </div>
+                <div className="mt-0.5 truncate font-medium text-foreground">
+                  {server.load_avg || '-'}
+                </div>
+              </div>
+
+              <div className="min-w-0">
+                <div className="text-[11px] text-muted-foreground">
+                  连接 · 进程
+                </div>
+                <div className="mt-0.5 truncate font-medium text-foreground">
+                  TCP {server.tcp_conn ?? '-'} / UDP {server.udp_conn ?? '-'}
+                  {server.processes != null ? ` · ${server.processes}` : ''}
+                </div>
+              </div>
+
+              {hasDiskIo && (
+                <div className="col-span-2 min-w-0 sm:col-span-4">
+                  <span className="text-[11px] text-muted-foreground">
+                    磁盘 I/O{' '}
+                  </span>
+                  <span className="font-medium text-foreground">
+                    读 {formatSpeed(server.disk?.read_bps)} · 写{' '}
+                    {formatSpeed(server.disk?.write_bps)}
+                    {typeof server.disk?.util === 'number'
+                      ? ` · 繁忙 ${server.disk.util.toFixed(0)}%`
+                      : ''}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {carriers.length > 0 && (
+              <div
+                className={cn(
+                  'grid gap-x-4 gap-y-1.5 border-t border-border/60 pt-3 text-xs tabular-nums',
+                  carriers.length <= 2
+                    ? 'grid-cols-2'
+                    : 'grid-cols-2 sm:grid-cols-4 sm:gap-x-6'
+                )}
+              >
+                {carriers.map((c) => (
+                  <div
+                    key={c.key}
+                    className="flex items-baseline justify-between gap-2"
+                  >
+                    <span className="truncate text-muted-foreground">
+                      {c.label}
+                    </span>
+                    <span className="inline-flex shrink-0 items-baseline gap-1.5">
+                      <span
+                        className={cn(
+                          'font-medium',
+                          c.ping.kind === 'timeout'
+                            ? 'text-[var(--ping-bad)]'
+                            : 'text-foreground'
+                        )}
+                      >
+                        {c.ping.kind === 'timeout'
+                          ? '超时'
+                          : `${Math.round(c.ping.value ?? 0)}ms`}
+                      </span>
+                      {c.loss !== null && c.loss > 0 && (
+                        <span
+                          className={cn(
+                            'text-[11px] font-medium',
+                            lossLevel(c.loss) === 'bad'
+                              ? 'text-[var(--ping-bad)]'
+                              : 'text-[var(--ping-warn)]'
+                          )}
+                        >
+                          {c.loss % 1 === 0 ? c.loss : c.loss.toFixed(1)}%
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* 3. 历史趋势（瘦身后直接进入首屏） */}
+        <Card className="shadow-none">
           <CardHeader className="pb-0">
             <CardTitle className="flex items-center gap-2 text-sm font-semibold text-foreground">
               <Activity className="size-4 text-muted-foreground" /> 历史指标
@@ -313,10 +540,15 @@ export function ServerDetail() {
           </CardContent>
         </Card>
 
-        {/* 3. 断线记录（无断线时紧凑单行，有记录时展开明细） */}
-        <Card className={cn(outageAnalysis.outages.length === 0 && 'gap-0 py-3.5')}>
+        {/* 4. 断线记录（无断线时单行，有记录时展开） */}
+        <Card
+          className={cn(
+            'shadow-none',
+            outageAnalysis.outages.length === 0 && 'gap-0 py-3.5'
+          )}
+        >
           {outageAnalysis.outages.length === 0 ? (
-            <CardContent className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <CardContent className="flex flex-wrap items-center justify-between gap-2 px-4 text-xs sm:px-5 sm:text-sm">
               <div className="flex items-center gap-2">
                 <CheckCircle2
                   className={cn(
@@ -386,32 +618,25 @@ export function ServerDetail() {
           )}
         </Card>
 
-        {/* 4. 计费与流量（遵循统一显示策略） */}
-        {showBillingCard && (
-          <Card>
-            <CardHeader className="pb-0">
-              <CardTitle className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                <BadgeDollarSign className="size-4 text-muted-foreground" />{' '}
-                计费与流量
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="grid grid-cols-1 gap-y-2.5 sm:grid-cols-2 sm:gap-x-10">
-                {visibility.showPrice && (
-                  <Stat
-                    label="价格"
-                    value={formatPrice(
-                      server.price,
-                      server.currency,
-                      server.billing_cycle
-                    )}
+        {/* 5. 计费与流量（精简横排，无数据项自动省略） */}
+        {hasBillingInfo && (
+          <Card className="gap-0 py-4 shadow-none">
+            <CardContent className="space-y-3 px-4 sm:px-5">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                <BadgeDollarSign className="size-3.5 text-muted-foreground" />
+                <span>计费与流量</span>
+              </div>
+
+              <div className="flex flex-wrap gap-x-6 gap-y-2.5">
+                {hasPrice && <SpecItem label="价格" value={priceText} />}
+                {visibility.showValue && remainingValue > 0 && (
+                  <SpecItem
+                    label="剩余价值"
+                    value={formatCNY(remainingValue)}
                   />
                 )}
-                {visibility.showValue && remainingValue > 0 && (
-                  <Stat label="剩余价值" value={formatCNY(remainingValue)} />
-                )}
-                {visibility.showExpire && (
-                  <Stat
+                {hasExpire && (
+                  <SpecItem
                     label="到期"
                     value={
                       expiry.tone === 'destructive'
@@ -422,14 +647,14 @@ export function ServerDetail() {
                     }
                   />
                 )}
-                {(visibility.showPrice || visibility.showExpire) && (
-                  <Stat
+                {(hasPrice || hasExpire) && (
+                  <SpecItem
                     label="自动续费"
                     value={String(server.auto_renewal) === '1' ? '是' : '否'}
                   />
                 )}
                 {visibility.showTraffic && (
-                  <Stat
+                  <SpecItem
                     label="本月流量"
                     value={
                       limitBytes
@@ -439,20 +664,28 @@ export function ServerDetail() {
                   />
                 )}
               </div>
+
               {visibility.showTraffic && limitBytes && (
-                <>
-                  <Separator />
-                  <MetricBar
-                    label="流量使用"
-                    percent={trafficPercent}
-                    value={formatTrafficPercent(trafficPercent)}
+                <div className="space-y-1 pt-0.5">
+                  <div className="flex items-center justify-between text-[11px] text-muted-foreground tabular-nums">
+                    <span>月流量配额</span>
+                    <span className="font-medium text-foreground">
+                      {formatTrafficPercent(trafficPercent)}
+                    </span>
+                  </div>
+                  <Progress
+                    value={trafficPercent}
+                    aria-label={`月流量配额 ${formatTrafficPercent(trafficPercent)}`}
+                    indicatorClassName={usageTone(trafficPercent)}
+                    className="h-[3px]"
                   />
-                </>
+                </div>
               )}
+
               {tags.length > 0 && (
-                <div className="flex flex-wrap gap-1 pt-1">
+                <div className="flex flex-wrap gap-1.5 pt-0.5">
                   {tags.map((tag) => (
-                    <Badge key={tag} variant="secondary">
+                    <Badge key={tag} variant="secondary" className="text-[11px]">
                       {tag}
                     </Badge>
                   ))}
@@ -461,39 +694,6 @@ export function ServerDetail() {
             </CardContent>
           </Card>
         )}
-
-        {/* 5. 系统信息 */}
-        <Card>
-          <CardHeader className="pb-0">
-            <CardTitle className="flex items-center gap-2 text-sm font-semibold text-foreground">
-              <MemoryStick className="size-4 text-muted-foreground" /> 系统信息
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="grid grid-cols-1 gap-y-2.5 sm:grid-cols-2 sm:gap-x-10">
-            <div className="flex items-center justify-between gap-4 text-sm">
-              <span className="shrink-0 text-muted-foreground">操作系统</span>
-              <span className="flex min-w-0 items-center gap-1.5 font-medium">
-                <OsIcon os={server.os} />
-                <span className="truncate">{server.os || '-'}</span>
-              </span>
-            </div>
-            <Stat label="内核" value={server.kernel_version || '-'} />
-            <Stat label="架构" value={server.arch || '-'} />
-            <Stat
-              label="CPU"
-              value={
-                server.cpu_info
-                  ? `${server.cpu_info}${server.cpu_cores ? ` · ${server.cpu_cores} 核` : ''}`
-                  : '-'
-              }
-            />
-            <Stat label="探针版本" value={server.agent_version || '-'} />
-            <Stat
-              label="IPv4 / IPv6"
-              value={`${server.ip_v4 ? '有' : '无'} / ${server.ip_v6 ? '有' : '无'}`}
-            />
-          </CardContent>
-        </Card>
       </div>
 
       <Footer

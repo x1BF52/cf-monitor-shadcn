@@ -53,6 +53,7 @@ export function ThemeToggle({
         <Button
           variant="ghost"
           size="icon"
+          className="size-8 sm:size-9"
           aria-label={`切换外观（当前：${currentOption?.label ?? '跟随系统'}）`}
           title="切换外观"
         >

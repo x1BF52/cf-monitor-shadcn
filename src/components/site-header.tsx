@@ -1,14 +1,8 @@
-import { Heart, MoreHorizontal, Settings } from 'lucide-react'
+import { Heart, Settings } from 'lucide-react'
 import * as React from 'react'
 
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { useApp } from '@/hooks/use-app'
 import { adminUrl } from '@/lib/api'
 
@@ -41,7 +35,7 @@ function readSafeHttpUrl(value: unknown): string {
   }
 }
 
-// 哪吒风格无框极简顶栏：去掉外层大卡片套娃，视线直达数据区
+// 无框极简顶栏：全端直接展示紧凑图标按钮，不再套多余的「…」二次菜单
 export function SiteHeader({
   leading,
   title,
@@ -60,7 +54,7 @@ export function SiteHeader({
   const adminHref = adminUrl()
 
   return (
-    <header className="mb-5 flex items-center justify-between gap-3 py-1 sm:mb-6">
+    <header className="mb-5 flex items-center justify-between gap-2 py-1 sm:mb-6 sm:gap-3">
       <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
         {leading}
         <div className="min-w-0">
@@ -78,10 +72,14 @@ export function SiteHeader({
         </div>
       </div>
 
-      {/* 桌面端极简透明按钮组 */}
-      <div className="hidden shrink-0 items-center gap-1.5 sm:flex">
+      <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
         {github && (
-          <Button variant="ghost" size="icon" asChild>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-8 sm:size-9"
+            asChild
+          >
             <a
               href={github}
               target="_blank"
@@ -94,7 +92,12 @@ export function SiteHeader({
           </Button>
         )}
         {afdian && (
-          <Button variant="ghost" size="icon" asChild>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-8 sm:size-9"
+            asChild
+          >
             <a
               href={afdian}
               target="_blank"
@@ -106,7 +109,12 @@ export function SiteHeader({
             </a>
           </Button>
         )}
-        <Button variant="ghost" size="icon" asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-8 sm:size-9"
+          asChild
+        >
           <a href={adminHref} aria-label="管理后台" title="管理后台">
             <Settings className="size-4" />
           </a>
@@ -119,49 +127,6 @@ export function SiteHeader({
           pingStyle={prefs.pingStyle}
           setPingStyle={(p) => setPref('pingStyle', p)}
         />
-      </div>
-
-      {/* 移动端紧凑收拢 */}
-      <div className="flex shrink-0 items-center gap-1 sm:hidden">
-        <ThemeToggle
-          mode={prefs.mode}
-          setMode={(m) => setPref('mode', m)}
-          surface={prefs.surface}
-          setSurface={(s) => setPref('surface', s)}
-          pingStyle={prefs.pingStyle}
-          setPingStyle={(p) => setPref('pingStyle', p)}
-        />
-        <DropdownMenu modal={false}>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" aria-label="更多操作">
-              <MoreHorizontal className="size-4" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-40">
-            <DropdownMenuItem asChild>
-              <a href={adminHref}>
-                <Settings className="size-4" />
-                管理后台
-              </a>
-            </DropdownMenuItem>
-            {github && (
-              <DropdownMenuItem asChild>
-                <a href={github} target="_blank" rel="noreferrer">
-                  <GitHubIcon className="size-4" />
-                  GitHub
-                </a>
-              </DropdownMenuItem>
-            )}
-            {afdian && (
-              <DropdownMenuItem asChild>
-                <a href={afdian} target="_blank" rel="noreferrer">
-                  <Heart className="size-4" />
-                  爱发电
-                </a>
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
       </div>
     </header>
   )

@@ -35,10 +35,12 @@ const ALL_METRICS: { key: MetricKey; label: string; threeNet?: boolean }[] = [
 ]
 
 export const RANGES = [
-  { label: '1 小时', hours: 1 },
-  { label: '6 小时', hours: 6 },
-  { label: '24 小时', hours: 24 },
-  { label: '7 天', hours: 168 },
+  { label: '10分', hours: 0.167 },
+  { label: '30分', hours: 0.5 },
+  { label: '1小时', hours: 1 },
+  { label: '6小时', hours: 6 },
+  { label: '24小时', hours: 24 },
+  { label: '7天', hours: 168 },
 ]
 
 const DEFAULT_NET_NAMES: NetNames = {
@@ -69,6 +71,13 @@ function netColor(key: NetKey): string {
 
 function timeLabel(ts: number, hours: number): string {
   const d = new Date(ts)
+  if (hours < 1) {
+    return d.toLocaleTimeString('zh-CN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    })
+  }
   if (hours <= 24) {
     return d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
   }
@@ -573,7 +582,7 @@ function HistoryChartBase({
           value={String(hours)}
           onValueChange={(v) => onHoursChange(Number(v))}
         >
-          <TabsList>
+          <TabsList className="h-auto flex-wrap">
             {ranges.map((r) => (
               <TabsTrigger key={r.hours} value={String(r.hours)}>
                 {r.label}
