@@ -4,7 +4,7 @@ export type CarrierKey = 'ct' | 'cu' | 'cm' | 'bd'
 export type HealthLevel = 'empty' | 'excellent' | 'good' | 'warn' | 'bad'
 
 export interface PingScalarState {
-  kind: 'disabled' | 'none' | 'ok'
+  kind: 'disabled' | 'timeout' | 'none' | 'ok'
   value: number | null
 }
 
@@ -23,9 +23,15 @@ export interface CarrierSummary {
   buckets: CarrierBucket[]
 }
 
-export function parsePingScalar(raw: unknown): PingScalarState {
+export function parsePingScalar(
+  raw: unknown,
+  hasKey = true
+): PingScalarState {
   if (raw === false || raw === 'false') {
     return { kind: 'disabled', value: null }
+  }
+  if (raw === null && hasKey) {
+    return { kind: 'timeout', value: null }
   }
   if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 0) {
     return { kind: 'ok', value: raw }
@@ -40,6 +46,9 @@ export function parsePingScalar(raw: unknown): PingScalarState {
 }
 
 export function parseLossScalar(raw: unknown): number | null {
+  if (raw === false || raw === 'false' || raw === null || raw === undefined) {
+    return null
+  }
   if (typeof raw === 'number' && Number.isFinite(raw) && raw >= 0) {
     return Math.min(100, raw)
   }
@@ -52,36 +61,32 @@ export function parseLossScalar(raw: unknown): number | null {
   return null
 }
 
-// 延迟分级对齐 CF-Server-Monitor 官方阈值：<80ms 极佳，<160ms 良好，<240ms 偏高，>=240ms 较差
-export function latencyLevel(ms: number): Exclude<HealthLevel, 'empty'> {
-  if (ms < 80) return 'excellent'
-  if (ms < 160) return 'good'
-  if (ms < 240) return 'warn'
-  return 'bad'
+// 数值文字的克制延迟分级：<100ms 柔绿，100-239ms 中性深色，>=240ms 柔和琥珀
+export function latencyTextLevel(ms: number): 'excellent' | 'good' | 'warn' {
+  if (ms < 100) return 'excellent'
+  if (ms < 240) return 'good'
+  return 'warn'
 }
 
-export function lossLevel(lossPct: number): Exclude<HealthLevel, 'empty'> {
+// 丢包率分级：0% 正常，(0, 10%) 柔和琥珀，>=10% 柔和红
+export function lossLevel(lossPct: number): 'excellent' | 'warn' | 'bad' {
   if (lossPct <= 0) return 'excellent'
   if (lossPct < 10) return 'warn'
   return 'bad'
 }
 
-const LEVEL_RANK: Record<HealthLevel, number> = {
-  empty: 0,
-  excellent: 1,
-  good: 2,
-  warn: 3,
-  bad: 4,
-}
-
+// 状态条桶位健康度：
+// 把红/琥珀留给真正的丢包与超时；无丢包时仅区分直连低延迟（柔绿）与高延迟通达（淡灰蓝），
+// 避免海外高延迟机器整排爆红破坏极简视觉层次。
 export function combineBucketLevel(
   ping: number | null,
   loss: number | null
 ): HealthLevel {
   if (ping === null && loss === null) return 'empty'
-  const pLevel: HealthLevel = ping !== null ? latencyLevel(ping) : 'empty'
-  const lLevel: HealthLevel = loss !== null ? lossLevel(loss) : 'empty'
-  return LEVEL_RANK[lLevel] > LEVEL_RANK[pLevel] ? lLevel : pLevel
+  if (loss !== null && loss >= 10) return 'bad'
+  if (loss !== null && loss > 0) return 'warn'
+  if (ping === null) return 'excellent' // loss === 0 且无延迟数值
+  return ping < 120 ? 'excellent' : 'good'
 }
 
 function inferBucketMs(
@@ -116,7 +121,13 @@ export function buildCarrierBuckets(
   pingPoints: PingPoint[] | undefined,
   lossPoints: PingPoint[] | undefined,
   key: CarrierKey,
-  options?: { bucketCount?: number; windowHours?: number }
+  options?: {
+    bucketCount?: number
+    windowHours?: number
+    livePing?: number | null
+    liveLoss?: number | null
+    liveTimeout?: boolean
+  }
 ): CarrierBucket[] {
   const bucketCount = Math.min(24, Math.max(12, options?.bucketCount ?? 20))
   const pingList: { ts: number; val: number }[] = []
@@ -143,12 +154,29 @@ export function buildCarrierBuckets(
   for (const item of lossList) allTs.push(item.ts)
 
   if (allTs.length === 0) {
-    return Array.from({ length: bucketCount }, () => ({
-      ts: 0,
-      ping: null,
-      loss: null,
-      level: 'empty' as const,
-    }))
+    const emptyBuckets: CarrierBucket[] = Array.from(
+      { length: bucketCount },
+      () => ({
+        ts: 0,
+        ping: null,
+        loss: null,
+        level: 'empty' as const,
+      })
+    )
+    // 无历史窗口点但有当前实时标量时，在末格体现实时状态
+    const livePing = options?.livePing ?? null
+    const liveLoss = options?.liveLoss ?? null
+    if (options?.liveTimeout || livePing !== null || liveLoss !== null) {
+      emptyBuckets[bucketCount - 1] = {
+        ts: Date.now(),
+        ping: livePing,
+        loss: liveLoss,
+        level: options?.liveTimeout
+          ? 'bad'
+          : combineBucketLevel(livePing, liveLoss),
+      }
+    }
+    return emptyBuckets
   }
 
   const bucketMs = inferBucketMs(allTs, bucketCount, options?.windowHours)
@@ -156,30 +184,53 @@ export function buildCarrierBuckets(
   for (const ts of allTs) {
     if (ts > maxTs) maxTs = ts
   }
-  const lastBucket = Math.floor(maxTs / bucketMs) * bucketMs
+  const firstSlotTs = maxTs - (bucketCount - 1) * bucketMs
 
-  const pingBySlot = new Map<number, number>()
+  const pingByIdx = new Map<number, number>()
+  const lossByIdx = new Map<number, number>()
+
+  // 使用最近桶索引对齐，避免 ping / loss 时间戳相差几秒跨过整分边界导致错位
   for (const item of pingList) {
-    const slot = Math.floor(item.ts / bucketMs) * bucketMs
-    pingBySlot.set(slot, item.val)
+    const idx = Math.round((item.ts - firstSlotTs) / bucketMs)
+    if (idx >= 0 && idx < bucketCount) {
+      pingByIdx.set(idx, item.val)
+    }
   }
 
-  const lossBySlot = new Map<number, number>()
   for (const item of lossList) {
-    const slot = Math.floor(item.ts / bucketMs) * bucketMs
-    lossBySlot.set(slot, item.val)
+    const idx = Math.round((item.ts - firstSlotTs) / bucketMs)
+    if (idx >= 0 && idx < bucketCount) {
+      const prev = lossByIdx.get(idx)
+      lossByIdx.set(idx, prev === undefined ? item.val : Math.max(prev, item.val))
+    }
   }
 
   const buckets: CarrierBucket[] = []
   for (let i = 0; i < bucketCount; i += 1) {
-    const slotTs = lastBucket - (bucketCount - 1 - i) * bucketMs
-    const ping = pingBySlot.get(slotTs) ?? null
-    const loss = lossBySlot.get(slotTs) ?? null
+    const slotTs = firstSlotTs + i * bucketMs
+    let ping = pingByIdx.get(i) ?? null
+    let loss = lossByIdx.get(i) ?? null
+
+    // 末格同步实时标量：避免头部已显示当前丢包/超时但最后一格仍滞后
+    if (i === bucketCount - 1) {
+      if (ping === null && options?.livePing !== undefined && options.livePing !== null) {
+        ping = options.livePing
+      }
+      if (options?.liveLoss !== undefined && options.liveLoss !== null) {
+        loss = loss === null ? options.liveLoss : Math.max(loss, options.liveLoss)
+      }
+    }
+
+    const level =
+      i === bucketCount - 1 && options?.liveTimeout
+        ? 'bad'
+        : combineBucketLevel(ping, loss)
+
     buckets.push({
       ts: slotTs,
       ping,
       loss,
-      level: combineBucketLevel(ping, loss),
+      level,
     })
   }
   return buckets
@@ -193,26 +244,57 @@ export function buildServerCarriers(
   const specs: {
     key: CarrierKey
     label: string
+    hasPingKey: boolean
     pingRaw: unknown
     lossRaw: unknown
   }[] = [
-    { key: 'ct', label: netNames.ct, pingRaw: server.ping_ct, lossRaw: server.loss_ct },
-    { key: 'cu', label: netNames.cu, pingRaw: server.ping_cu, lossRaw: server.loss_cu },
-    { key: 'cm', label: netNames.cm, pingRaw: server.ping_cm, lossRaw: server.loss_cm },
-    { key: 'bd', label: netNames.bd, pingRaw: server.ping_bd, lossRaw: server.loss_bd },
+    {
+      key: 'ct',
+      label: netNames.ct,
+      hasPingKey: 'ping_ct' in server,
+      pingRaw: server.ping_ct,
+      lossRaw: server.loss_ct,
+    },
+    {
+      key: 'cu',
+      label: netNames.cu,
+      hasPingKey: 'ping_cu' in server,
+      pingRaw: server.ping_cu,
+      lossRaw: server.loss_cu,
+    },
+    {
+      key: 'cm',
+      label: netNames.cm,
+      hasPingKey: 'ping_cm' in server,
+      pingRaw: server.ping_cm,
+      lossRaw: server.loss_cm,
+    },
+    {
+      key: 'bd',
+      label: netNames.bd,
+      hasPingKey: 'ping_bd' in server,
+      pingRaw: server.ping_bd,
+      lossRaw: server.loss_bd,
+    },
   ]
 
   const out: CarrierSummary[] = []
   for (const spec of specs) {
-    const ping = parsePingScalar(spec.pingRaw)
+    const ping = parsePingScalar(spec.pingRaw, spec.hasPingKey)
     // ping_<carrier> === false 表示该节点禁用了此线路探测，自动隐藏
     if (ping.kind === 'disabled') continue
+    const loss = parseLossScalar(spec.lossRaw)
     out.push({
       key: spec.key,
       label: spec.label,
       ping,
-      loss: parseLossScalar(spec.lossRaw),
-      buckets: buildCarrierBuckets(server.ping, server.loss, spec.key, options),
+      loss,
+      buckets: buildCarrierBuckets(server.ping, server.loss, spec.key, {
+        ...options,
+        livePing: ping.value,
+        liveLoss: loss,
+        liveTimeout: ping.kind === 'timeout',
+      }),
     })
   }
   return out

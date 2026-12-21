@@ -6,7 +6,7 @@ import type { PingStyle } from '@/lib/preferences'
 import {
   buildServerCarriers,
   formatBucketTime,
-  latencyLevel,
+  latencyTextLevel,
   lossLevel,
   type CarrierBucket,
   type HealthLevel,
@@ -15,16 +15,21 @@ import type { Server } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 const LEVEL_BG: Record<HealthLevel, string> = {
-  empty: 'var(--border)',
+  empty: 'var(--muted)',
   excellent: 'var(--ping-good)',
   good: 'var(--ping-low)',
   warn: 'var(--ping-warn)',
   bad: 'var(--ping-bad)',
 }
 
-const LEVEL_TEXT: Record<Exclude<HealthLevel, 'empty'>, string> = {
+const PING_TEXT_CLASS: Record<'excellent' | 'good' | 'warn', string> = {
   excellent: 'text-[var(--ping-good)]',
-  good: 'text-[var(--ping-low)]',
+  good: 'text-foreground',
+  warn: 'text-[var(--ping-warn)]',
+}
+
+const LOSS_TEXT_CLASS: Record<'excellent' | 'warn' | 'bad', string> = {
+  excellent: 'text-muted-foreground/70',
   warn: 'text-[var(--ping-warn)]',
   bad: 'text-[var(--ping-bad)]',
 }
@@ -41,7 +46,7 @@ function buildBucketTooltip(label: string, bucket: CarrierBucket): string {
   const time = formatBucketTime(bucket.ts)
   if (time) parts.push(time)
   if (bucket.ping === null && bucket.loss === null) {
-    parts.push('无样本')
+    parts.push(bucket.level === 'bad' ? '超时' : '无样本')
   } else {
     if (bucket.ping !== null) {
       parts.push(`${Math.round(bucket.ping)} ms`)
@@ -89,7 +94,10 @@ function ThreeNetPanelBase({
   const hasAnyData =
     (server.ping && server.ping.length > 0) ||
     (server.loss && server.loss.length > 0) ||
-    carriers.some((c) => c.ping.kind === 'ok' || c.loss !== null)
+    carriers.some(
+      (c) =>
+        c.ping.kind === 'ok' || c.ping.kind === 'timeout' || c.loss !== null
+    )
 
   if (carriers.length === 0 || !hasAnyData) return null
 
@@ -100,7 +108,10 @@ function ThreeNetPanelBase({
   ) => {
     if (bucket.ts <= 0 && bucket.level === 'empty') return
     const rect = el.getBoundingClientRect()
-    const x = Math.max(96, Math.min(window.innerWidth - 96, rect.left + rect.width / 2))
+    const x = Math.max(
+      96,
+      Math.min(window.innerWidth - 96, rect.left + rect.width / 2)
+    )
     const below = rect.top < 44
     const y = below ? rect.bottom + 8 : rect.top - 8
     setTooltip({ text: buildBucketTooltip(label, bucket), x, y, below })
@@ -109,19 +120,16 @@ function ThreeNetPanelBase({
   if (style === 'sparkline') {
     const pingWindow = server.ping || []
     return (
-      <div className="space-y-2">
+      <div className="space-y-2 pt-0.5">
         <div
-          className="grid gap-1"
+          className="grid gap-2"
           style={{
             gridTemplateColumns: `repeat(${carriers.length}, minmax(0, 1fr))`,
           }}
         >
           {carriers.map((c) => (
-            <div
-              key={c.key}
-              className="rounded-md bg-[var(--surface-elevated)] px-1 py-1 text-center"
-            >
-              <div className="flex items-center justify-center gap-1 text-[10px] text-muted-foreground">
+            <div key={c.key} className="text-center">
+              <div className="flex items-center justify-center gap-1 text-[11px] text-muted-foreground">
                 <span
                   className="inline-block size-1.5 shrink-0 rounded-full"
                   style={{ backgroundColor: PING_NET_COLORS[c.key] }}
@@ -132,15 +140,19 @@ function ThreeNetPanelBase({
               <div
                 className={cn(
                   'text-xs font-medium tabular-nums',
-                  c.ping.kind === 'ok' && c.ping.value !== null
-                    ? LEVEL_TEXT[latencyLevel(c.ping.value)]
-                    : 'text-muted-foreground'
+                  c.ping.kind === 'timeout'
+                    ? 'text-[var(--ping-bad)]'
+                    : c.ping.kind === 'ok' && c.ping.value !== null
+                      ? PING_TEXT_CLASS[latencyTextLevel(c.ping.value)]
+                      : 'text-muted-foreground'
                 )}
               >
-                {c.ping.kind === 'ok' && c.ping.value !== null ? (
+                {c.ping.kind === 'timeout' ? (
+                  '超时'
+                ) : c.ping.kind === 'ok' && c.ping.value !== null ? (
                   <>
                     {Math.round(c.ping.value)}
-                    <span className="ml-0.5 text-[10px] font-normal opacity-80">
+                    <span className="ml-0.5 text-[10px] font-normal text-muted-foreground">
                       ms
                     </span>
                   </>
@@ -152,7 +164,7 @@ function ThreeNetPanelBase({
                 <div
                   className={cn(
                     'text-[10px] font-medium tabular-nums',
-                    LEVEL_TEXT[lossLevel(c.loss)]
+                    LOSS_TEXT_CLASS[lossLevel(c.loss)]
                   )}
                 >
                   {c.loss}%
@@ -172,39 +184,40 @@ function ThreeNetPanelBase({
 
   return (
     <>
+      {/* 无子框 2×2 留白排版 + 6px 极细刻度条，与上方资源进度条视觉重量完全统一 */}
       <div
         className={cn(
-          'grid gap-1.5',
+          'grid gap-x-5 gap-y-2.5 pt-0.5',
           carriers.length === 1 ? 'grid-cols-1' : 'grid-cols-2'
         )}
       >
         {carriers.map((c) => {
           const pingCls =
-            c.ping.kind === 'ok' && c.ping.value !== null
-              ? LEVEL_TEXT[latencyLevel(c.ping.value)]
-              : 'text-muted-foreground'
+            c.ping.kind === 'timeout'
+              ? 'text-[var(--ping-bad)]'
+              : c.ping.kind === 'ok' && c.ping.value !== null
+                ? PING_TEXT_CLASS[latencyTextLevel(c.ping.value)]
+                : 'text-muted-foreground'
           const lossCls =
-            c.loss === null
-              ? ''
-              : c.loss === 0
-                ? 'text-muted-foreground/80'
-                : LEVEL_TEXT[lossLevel(c.loss)]
+            c.loss === null ? '' : LOSS_TEXT_CLASS[lossLevel(c.loss)]
 
           return (
             <div
               key={c.key}
-              className="rounded-lg bg-[var(--surface-elevated)] px-2.5 py-1.5"
+              className="space-y-1.5"
               onMouseLeave={() => setTooltip(null)}
             >
-              <div className="mb-1.5 flex items-baseline justify-between gap-1 text-[11px]">
-                <span className="truncate font-medium text-muted-foreground">
+              <div className="flex items-baseline justify-between gap-1 text-xs">
+                <span className="truncate text-[11px] text-muted-foreground">
                   {c.label}
                 </span>
                 <span className="flex shrink-0 items-baseline gap-1.5 tabular-nums">
-                  <span className={cn('font-semibold', pingCls)}>
-                    {c.ping.kind === 'ok' && c.ping.value !== null
-                      ? `${Math.round(c.ping.value)}ms`
-                      : '—'}
+                  <span className={cn('text-[11px] font-medium', pingCls)}>
+                    {c.ping.kind === 'timeout'
+                      ? '超时'
+                      : c.ping.kind === 'ok' && c.ping.value !== null
+                        ? `${Math.round(c.ping.value)}ms`
+                        : '—'}
                   </span>
                   {c.loss !== null && (
                     <span className={cn('text-[10px] font-medium', lossCls)}>
@@ -215,7 +228,7 @@ function ThreeNetPanelBase({
               </div>
 
               <div
-                className="flex h-3.5 items-end gap-[2px]"
+                className="flex h-1.5 items-center gap-[2px]"
                 role="img"
                 aria-label={`${c.label} 近期延迟与丢包状态`}
               >
@@ -225,10 +238,10 @@ function ThreeNetPanelBase({
                     <span
                       key={idx}
                       className={cn(
-                        'block flex-1 rounded-full transition-opacity duration-150',
+                        'block h-1.5 flex-1 rounded-full transition-[opacity,transform] duration-150',
                         isEmpty
-                          ? 'h-2 opacity-40'
-                          : 'h-3.5 opacity-90 hover:opacity-100 hover:brightness-110'
+                          ? 'opacity-70'
+                          : 'opacity-85 hover:scale-y-125 hover:opacity-100'
                       )}
                       style={{ backgroundColor: LEVEL_BG[bucket.level] }}
                       onMouseEnter={(e) =>

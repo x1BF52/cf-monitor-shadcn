@@ -378,17 +378,14 @@ export function ServerCardSkeleton({
           ))
         )}
 
-        <div className="grid grid-cols-2 gap-1.5">
+        <div className="grid grid-cols-2 gap-x-5 gap-y-2.5 pt-0.5">
           {[0, 1, 2, 3].map((i) => (
-            <div
-              key={i}
-              className="space-y-1.5 rounded-lg bg-muted/50 px-2.5 py-2"
-            >
+            <div key={i} className="space-y-1.5">
               <div className="flex items-center justify-between">
                 <Skeleton className="h-2.5 w-8" />
                 <Skeleton className="h-2.5 w-12" />
               </div>
-              <Skeleton className="h-3.5 w-full rounded-sm" />
+              <Skeleton className="h-1.5 w-full rounded-full" />
             </div>
           ))}
         </div>

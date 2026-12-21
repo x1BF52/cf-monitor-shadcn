@@ -5,64 +5,65 @@ import {
   buildCarrierBuckets,
   buildServerCarriers,
   combineBucketLevel,
-  latencyLevel,
+  latencyTextLevel,
   lossLevel,
   parsePingScalar,
 } from '../src/lib/three-net.ts'
 import type { Server } from '../src/lib/types.ts'
 
 describe('three-net status strip logic', () => {
-  it('classifies ping scalars including false (disabled) probes', () => {
-    assert.deepEqual(parsePingScalar(false), { kind: 'disabled', value: null })
-    assert.deepEqual(parsePingScalar('false'), { kind: 'disabled', value: null })
-    assert.deepEqual(parsePingScalar(null), { kind: 'none', value: null })
-    assert.deepEqual(parsePingScalar(undefined), { kind: 'none', value: null })
-    assert.deepEqual(parsePingScalar(59.4), { kind: 'ok', value: 59.4 })
-    assert.deepEqual(parsePingScalar('102'), { kind: 'ok', value: 102 })
+  it('classifies ping scalars including false (disabled) and null (timeout)', () => {
+    assert.deepEqual(parsePingScalar(false, true), { kind: 'disabled', value: null })
+    assert.deepEqual(parsePingScalar('false', true), { kind: 'disabled', value: null })
+    assert.deepEqual(parsePingScalar(null, true), { kind: 'timeout', value: null })
+    assert.deepEqual(parsePingScalar(undefined, false), { kind: 'none', value: null })
+    assert.deepEqual(parsePingScalar(59.4, true), { kind: 'ok', value: 59.4 })
+    assert.deepEqual(parsePingScalar('102', true), { kind: 'ok', value: 102 })
   })
 
-  it('classifies latency, loss, and combined bucket health accurately', () => {
-    assert.equal(latencyLevel(50), 'excellent')
-    assert.equal(latencyLevel(102), 'good')
-    assert.equal(latencyLevel(200), 'warn')
-    assert.equal(latencyLevel(265), 'bad')
+  it('reserves warn/bad bar colors for actual packet loss and keeps reachable high-latency calm', () => {
+    assert.equal(latencyTextLevel(50), 'excellent')
+    assert.equal(latencyTextLevel(150), 'good')
+    assert.equal(latencyTextLevel(314), 'warn')
 
     assert.equal(lossLevel(0), 'excellent')
     assert.equal(lossLevel(5), 'warn')
-    assert.equal(lossLevel(15), 'bad')
+    assert.equal(lossLevel(16), 'bad')
 
-    // 低延迟但高丢包 -> bad 优先
-    assert.equal(combineBucketLevel(45, 20), 'bad')
-    // 低延迟 + 轻微丢包 -> warn 优先
-    assert.equal(combineBucketLevel(45, 3), 'warn')
-    // 0% 丢包 + 102ms -> good
-    assert.equal(combineBucketLevel(102, 0), 'good')
+    // 高延迟但 0% 丢包 -> good（淡灰蓝，不爆红）
+    assert.equal(combineBucketLevel(323, 0), 'good')
+    // 低延迟 0% 丢包 -> excellent（柔绿）
+    assert.equal(combineBucketLevel(65, 0), 'excellent')
+    // 低延迟 + 轻微丢包 -> warn（柔和琥珀）
+    assert.equal(combineBucketLevel(65, 3), 'warn')
+    // 低延迟 + 高丢包 -> bad（柔和红）
+    assert.equal(combineBucketLevel(101, 16), 'bad')
     // 均缺失 -> empty
     assert.equal(combineBucketLevel(null, null), 'empty')
   })
 
-  it('hides disabled carriers and aligns time buckets', () => {
+  it('hides disabled carriers, aligns slightly offset ping/loss timestamps, and syncs live scalar loss', () => {
     const base = 1_700_000_100_000
     const bucketMs = 360_000 // 2h / 20 = 6min
-    const aligned = Math.floor(base / bucketMs) * bucketMs
     const server: Server = {
-      id: 'jp-1',
-      name: 'Oracle-tokyo',
-      ping_ct: 102,
-      loss_ct: 0,
-      ping_cu: 265,
+      id: 'hk-1',
+      name: 'Hytron-E5',
+      ping_ct: 314,
+      loss_ct: 16,
+      ping_cu: 483,
       loss_cu: 0,
-      ping_cm: 59,
-      loss_cm: 0,
+      ping_cm: 101,
+      loss_cm: 16,
       ping_bd: false, // disabled!
       ping: [
-        { ts: aligned - bucketMs * 2, ct: 95, cu: 250, cm: 55 },
-        { ts: aligned - bucketMs, ct: 105, cu: 260, cm: 60 },
-        { ts: aligned, ct: 102, cu: 265, cm: 59 },
+        { ts: base - bucketMs * 2, ct: 300, cu: 470, cm: 98 },
+        { ts: base - bucketMs, ct: 310, cu: 480, cm: 100 },
+        { ts: base, ct: 314, cu: 483, cm: 101 },
       ],
       loss: [
-        { ts: aligned - bucketMs, ct: 12, cu: 0, cm: 0 },
-        { ts: aligned, ct: 0, cu: 0, cm: 0 },
+        // 故意比 ping 偏移 5 秒，验证最近桶对齐
+        { ts: base - bucketMs + 5_000, ct: 12, cu: 0, cm: 0 },
+        { ts: base - 2_000, ct: 0, cu: 0, cm: 0 },
       ],
     }
 
@@ -80,14 +81,19 @@ describe('three-net status strip logic', () => {
     const ctBuckets = buildCarrierBuckets(server.ping, server.loss, 'ct', {
       bucketCount: 20,
       windowHours: 2,
+      livePing: 314,
+      liveLoss: 16,
     })
     assert.equal(ctBuckets.length, 20)
-    // 倒数第二格有 12% 丢包 -> bad
+    // 倒数第二格 12% 丢包对齐到同一桶 -> bad
     assert.equal(ctBuckets[18]?.level, 'bad')
     assert.equal(ctBuckets[18]?.loss, 12)
-    // 最后一格 102ms + 0% -> good
-    assert.equal(ctBuckets[19]?.level, 'good')
-    // 更早无样本格子 -> empty
-    assert.equal(ctBuckets[0]?.level, 'empty')
+    // 最后一格同步了实时 16% 丢包 -> bad
+    assert.equal(ctBuckets[19]?.level, 'bad')
+    assert.equal(ctBuckets[19]?.loss, 16)
+
+    // 联通 483ms 但 0% 丢包 -> 保持克制 good（不爆红）
+    const cuCarrier = carriers.find((c) => c.key === 'cu')
+    assert.equal(cuCarrier?.buckets[19]?.level, 'good')
   })
 })

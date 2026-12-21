@@ -435,11 +435,11 @@ export function Dashboard() {
               ref={searchInputRef}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="搜索节点… (/)"
+              placeholder="搜索节点…"
               aria-label="搜索节点"
               className="w-full pr-7 pl-8 sm:w-48"
             />
-            {query && (
+            {query ? (
               <button
                 type="button"
                 onClick={() => setQuery('')}
@@ -448,6 +448,13 @@ export function Dashboard() {
               >
                 <X className="size-3.5" />
               </button>
+            ) : (
+              <kbd
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 right-2 hidden -translate-y-1/2 rounded border bg-muted/60 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground sm:inline-flex"
+              >
+                /
+              </kbd>
             )}
           </div>
           <ViewSwitcher value={view} onChange={changeView} />
