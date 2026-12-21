@@ -24,6 +24,16 @@ interface AppContextValue {
 
 const AppContext = React.createContext<AppContextValue | null>(null)
 
+function syncThemeColor(dark: boolean) {
+  let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+  if (!meta) {
+    meta = document.createElement('meta')
+    meta.name = 'theme-color'
+    document.head.appendChild(meta)
+  }
+  meta.content = dark ? '#141414' : '#ffffff'
+}
+
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [config, setConfig] = React.useState<ApiConfig | null>(null)
   const [prefs, setPrefs] = React.useState<Preferences>(() => loadPreferences())
@@ -74,6 +84,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     []
   )
 
+  // 同步站点标题与语言
+  React.useEffect(() => {
+    if (config?.site_title) {
+      document.title = config.site_title
+    }
+    if (config?.default_language) {
+      document.documentElement.lang = config.default_language
+    }
+  }, [config?.site_title, config?.default_language])
+
   // 应用到 DOM
   React.useEffect(() => {
     const root = document.documentElement
@@ -82,6 +102,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       (prefs.mode === 'system' &&
         window.matchMedia('(prefers-color-scheme: dark)').matches)
     root.classList.toggle('dark', dark)
+    syncThemeColor(dark)
 
     if (prefs.accent && prefs.accent !== 'default') {
       root.dataset.accent = prefs.accent
@@ -94,17 +115,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   React.useEffect(() => {
     if (prefs.mode !== 'system') return
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
-    const apply = () => document.documentElement.classList.toggle('dark', mq.matches)
+    const apply = () => {
+      document.documentElement.classList.toggle('dark', mq.matches)
+      syncThemeColor(mq.matches)
+    }
     mq.addEventListener('change', apply)
     return () => mq.removeEventListener('change', apply)
   }, [prefs.mode])
 
-  const value: AppContextValue = {
-    config,
-    prefs,
-    rates,
-    setPref,
-  }
+  const value = React.useMemo<AppContextValue>(
+    () => ({
+      config,
+      prefs,
+      rates,
+      setPref,
+    }),
+    [config, prefs, rates, setPref]
+  )
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>
 }

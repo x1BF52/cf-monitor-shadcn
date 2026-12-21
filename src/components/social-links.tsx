@@ -3,8 +3,7 @@ import { Heart } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useApp } from '@/hooks/use-app'
 
-const DEFAULT_GITHUB =
-  'https://github.com/LanHuangJG/cf-server-monitor-theme-shadcn'
+const DEFAULT_GITHUB = 'https://github.com/x1BF52/cf-monitor-shadcn'
 
 function GitHubIcon({ className }: { className?: string }) {
   return (
@@ -14,15 +13,25 @@ function GitHubIcon({ className }: { className?: string }) {
   )
 }
 
-function readUrl(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : ''
+function readSafeHttpUrl(value: unknown): string {
+  if (typeof value !== 'string') return ''
+  const trimmed = value.trim()
+  if (!trimmed) return ''
+  try {
+    const parsed = new URL(trimmed)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+      ? parsed.href
+      : ''
+  } catch {
+    return ''
+  }
 }
 
 export function SocialLinks() {
   const { config } = useApp()
   const options = config?.theme_options || {}
-  const github = readUrl(options.github) || DEFAULT_GITHUB
-  const afdian = readUrl(options.afdian)
+  const github = readSafeHttpUrl(options.github) || DEFAULT_GITHUB
+  const afdian = readSafeHttpUrl(options.afdian)
 
   return (
     <>

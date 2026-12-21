@@ -73,6 +73,20 @@ export function ServerDetail() {
     ]
   )
 
+  const [mountNow] = React.useState(() => Date.now())
+  const serverTimestamp = server?.timestamp
+  const serverLastUpdated = server?.last_updated
+  const outages = React.useMemo(() => {
+    const latestHistoryTs = history.reduce(
+      (max, item) => (item.timestamp > max ? item.timestamp : max),
+      0
+    )
+    const now = Math.max(mountNow, serverLastUpdated ?? 0, latestHistoryTs)
+    const windowStart = now - hours * 3_600_000
+    const from = Math.min(Math.max(serverTimestamp ?? 0, windowStart), now)
+    return computeOutages(history, from, now)
+  }, [history, hours, serverTimestamp, serverLastUpdated, mountNow])
+
   if (!id) return null
 
   if (!server) {
@@ -114,11 +128,6 @@ export function ServerDetail() {
     .split(',')
     .map((t) => t.trim())
     .filter(Boolean)
-
-  const windowStart = Date.now() - hours * 3_600_000
-  const from = Math.max(server.timestamp ?? 0, windowStart)
-  const outages = computeOutages(history, from)
-
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 lg:px-8">

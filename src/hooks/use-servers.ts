@@ -28,8 +28,16 @@ export function useServers(wsTimeoutMinutes = 0) {
   const [connection, setConnection] = React.useState<ConnectionState>('connecting')
 
   const serversRef = React.useRef<Server[]>([])
-  serversRef.current = servers
+  const timeoutMinutesRef = React.useRef(wsTimeoutMinutes)
   const connectRef = React.useRef<() => void>(() => {})
+
+  React.useEffect(() => {
+    serversRef.current = servers
+  }, [servers])
+
+  React.useEffect(() => {
+    timeoutMinutesRef.current = wsTimeoutMinutes
+  }, [wsTimeoutMinutes])
 
   const load = React.useCallback(async () => {
     const data = await fetchServers()
@@ -61,25 +69,49 @@ export function useServers(wsTimeoutMinutes = 0) {
     let timeoutTimer: ReturnType<typeof setTimeout> | null = null
     let closedByUs = false
 
-    const cleanupWs = () => {
+    const clearReconnect = () => {
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer)
+        reconnectTimer = null
+      }
+    }
+
+    const clearTimeoutTimer = () => {
       if (timeoutTimer) {
         clearTimeout(timeoutTimer)
         timeoutTimer = null
       }
+    }
+
+    const scheduleDisconnectTimeout = (socket: WebSocket) => {
+      clearTimeoutTimer()
+      const minutes = timeoutMinutesRef.current
+      if (minutes > 0) {
+        timeoutTimer = setTimeout(() => {
+          if (ws === socket) cleanupWs()
+        }, minutes * 60_000)
+      }
+    }
+
+    const cleanupWs = () => {
+      clearReconnect()
+      clearTimeoutTimer()
       if (ws) {
+        const current = ws
+        ws = null
         closedByUs = true
         try {
-          ws.close()
+          current.close()
         } catch {
           /* noop */
         }
-        ws = null
       }
       setConnection('disconnected')
     }
 
     const connect = () => {
       if (document.hidden) return
+      clearReconnect()
       if (
         ws &&
         (ws.readyState === WebSocket.OPEN ||
@@ -97,16 +129,20 @@ export function useServers(wsTimeoutMinutes = 0) {
       const socket = new WebSocket(wsUrl('/api/ws?subscribe=all'))
       ws = socket
       socket.onopen = () => {
+        if (ws !== socket) {
+          try {
+            socket.close()
+          } catch {
+            /* noop */
+          }
+          return
+        }
         setConnection('connected')
         socket.send(JSON.stringify({ type: 'subscribe', scope: 'all', ids }))
-        if (wsTimeoutMinutes > 0) {
-          timeoutTimer = setTimeout(
-            () => cleanupWs(),
-            wsTimeoutMinutes * 60_000
-          )
-        }
+        scheduleDisconnectTimeout(socket)
       }
       socket.onmessage = (ev) => {
+        if (ws !== socket) return
         let msg: WsBatchUpdate
         try {
           msg = JSON.parse(ev.data as string) as WsBatchUpdate
@@ -116,22 +152,29 @@ export function useServers(wsTimeoutMinutes = 0) {
         if (msg.type !== 'batchUpdate') return
         setServers((prev) => {
           const map = new Map(prev.map((s) => [s.id, s]))
+          let changed = false
           for (const update of msg.updates) {
             for (const sample of update.samples || []) {
               const current = map.get(update.serverId)
-              if (current) map.set(update.serverId, applySample(current, sample))
+              if (current) {
+                map.set(update.serverId, applySample(current, sample))
+                changed = true
+              }
             }
           }
-          return prev.map((s) => map.get(s.id) || s)
+          return changed ? prev.map((s) => map.get(s.id) || s) : prev
         })
       }
       socket.onclose = () => {
-        setConnection('disconnected')
+        if (ws !== socket) return
         ws = null
+        clearTimeoutTimer()
+        setConnection('disconnected')
         if (closedByUs || document.hidden) return
         reconnectTimer = setTimeout(connect, 5000)
       }
       socket.onerror = () => {
+        if (ws !== socket) return
         try {
           socket.close()
         } catch {
@@ -154,10 +197,9 @@ export function useServers(wsTimeoutMinutes = 0) {
     document.addEventListener('visibilitychange', onVisibility)
     return () => {
       document.removeEventListener('visibilitychange', onVisibility)
-      if (reconnectTimer) clearTimeout(reconnectTimer)
       cleanupWs()
     }
-  }, [load, wsTimeoutMinutes])
+  }, [load])
 
   // 列表就绪后立即建立实时连接（不必等空列表的重试）
   React.useEffect(() => {

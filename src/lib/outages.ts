@@ -21,12 +21,17 @@ export function computeOutages(
   since: number,
   now = Date.now()
 ): Outage[] {
-  const pts = [...rows].sort((a, b) => a.timestamp - b.timestamp)
+  const pts = rows
+    .filter((p) => Number.isFinite(p.timestamp))
+    .sort((a, b) => a.timestamp - b.timestamp)
+  if (pts.length === 0) return []
+
   const gap = medianGap(pts.map((p) => p.timestamp))
   const threshold = Math.max(gap * 3, 180_000)
 
   const out: Outage[] = []
-  let cursor = since
+  // 只有单条采样时无法判断起点之前是否已接入监控，仅检测该采样之后是否持续中断
+  let cursor = pts.length === 1 ? pts[0].timestamp : Math.min(since, now)
   for (const p of pts) {
     if (p.timestamp - cursor > threshold) {
       out.push({ start: cursor, end: p.timestamp, ongoing: false })

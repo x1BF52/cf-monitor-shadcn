@@ -1,3 +1,5 @@
+import * as React from 'react'
+
 import type { PingPoint } from '@/lib/types'
 
 const NETS = [
@@ -7,7 +9,7 @@ const NETS = [
   { key: 'bd', color: 'var(--chart-3)' },
 ] as const
 
-export function PingSparkline({ points }: { points?: PingPoint[] }) {
+function PingSparklineBase({ points }: { points?: PingPoint[] }) {
   const data = (points || []).filter((p) => p && typeof p.ts === 'number')
   if (data.length < 2) return null
 
@@ -65,3 +67,5 @@ export function PingSparkline({ points }: { points?: PingPoint[] }) {
     </svg>
   )
 }
+
+export const PingSparkline = React.memo(PingSparklineBase)

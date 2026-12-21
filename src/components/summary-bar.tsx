@@ -86,7 +86,10 @@ export function SummaryBar({
         <Item label="在线">
           <NumberTicker value={online} />
           <span className="text-muted-foreground">/ {total}</span>
-          <span className="ml-2 inline-flex items-center gap-1 text-xs font-normal text-muted-foreground">
+          <span
+            className="ml-2 inline-flex items-center gap-1 text-xs font-normal text-muted-foreground"
+            aria-live="polite"
+          >
             <conn.icon className={cn('size-3.5', conn.cls)} />
             {conn.text}
             {offline > 0 && (

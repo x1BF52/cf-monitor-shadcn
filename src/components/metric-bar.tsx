@@ -16,7 +16,7 @@ export function MetricBar({
     percent >= 90
       ? 'bg-destructive'
       : percent >= 75
-        ? 'bg-amber-500'
+        ? 'bg-warning'
         : 'bg-primary'
 
   return (

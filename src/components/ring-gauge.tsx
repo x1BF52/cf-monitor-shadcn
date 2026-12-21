@@ -16,7 +16,7 @@ export function RingGauge({
     pct >= 90
       ? 'var(--color-destructive)'
       : pct >= 75
-        ? 'var(--color-chart-4)'
+        ? 'var(--color-warning)'
         : 'var(--color-primary)'
 
   return (

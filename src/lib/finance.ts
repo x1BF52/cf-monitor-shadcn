@@ -147,14 +147,55 @@ const CURRENCY_ALIASES: Record<string, string> = {
 
 const BILLING_CYCLE_DAYS: Record<string, number> = {
   month: 30,
+  monthly: 30,
+  月: 30,
+  月付: 30,
   quarter: 90,
+  quarterly: 90,
+  季: 90,
+  季付: 90,
   half_year: 180,
+  semiannual: 180,
+  半年: 180,
+  半年付: 180,
   year: 365,
+  yearly: 365,
+  annual: 365,
+  annually: 365,
+  年: 365,
+  年付: 365,
   two_years: 730,
+  biennial: 730,
   three_years: 1095,
+  triennial: 1095,
   four_years: 1460,
   five_years: 1825,
 }
+
+const PRICE_CURRENCY_PATTERNS: [RegExp, string][] = [
+  [/HK\$/i, 'HKD'],
+  [/A\$/i, 'AUD'],
+  [/C\$/i, 'CAD'],
+  [/S\$/i, 'SGD'],
+  [/NZ\$/i, 'NZD'],
+  [/R\$/i, 'BRL'],
+  [/Mex\$/i, 'MXN'],
+  [/US\$/i, 'USD'],
+  [/(?:JP[¥￥]|[¥￥]\s*JPY)/i, 'JPY'],
+  [/CN[¥￥]/i, 'CNY'],
+]
+
+const CNY_FORMAT_STANDARD = new Intl.NumberFormat('zh-CN', {
+  maximumFractionDigits: 2,
+  minimumFractionDigits: 2,
+  notation: 'standard',
+})
+
+const CNY_FORMAT_COMPACT = new Intl.NumberFormat('zh-CN', {
+  maximumFractionDigits: 2,
+  minimumFractionDigits: 0,
+  notation: 'compact',
+})
 
 const EXCHANGE_RATE_APIS: { url: string; parse: (data: unknown) => unknown }[] = [
   {
@@ -176,12 +217,33 @@ export function normalizeFinanceCurrency(value?: string): string {
 }
 
 function detectCurrencyFromPrice(price?: string | number): string {
-  const raw = String(price || '')
+  const raw = String(price || '').trim()
+  if (!raw) return 'CNY'
+  for (const [pattern, code] of PRICE_CURRENCY_PATTERNS) {
+    if (pattern.test(raw)) return code
+  }
+  const isoMatch = raw.match(/\b([A-Z]{3})\b/i)
+  if (isoMatch) {
+    const code = isoMatch[1].toUpperCase()
+    if (code in DEFAULT_EXCHANGE_RATES) return code
+  }
   if (/[¥￥]/.test(raw)) return 'CNY'
   if (/€/.test(raw)) return 'EUR'
   if (/£/.test(raw)) return 'GBP'
   if (/\$/.test(raw)) return 'USD'
   return 'CNY'
+}
+
+function parsePriceAmount(value?: string | number): number {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : 0
+  const raw = String(value || '').trim()
+  if (!raw) return 0
+  const direct = Number(raw)
+  if (Number.isFinite(direct)) return direct
+  const match = raw.match(/-?\d[\d,]*(?:\.\d+)?/)
+  if (!match) return 0
+  const parsed = Number(match[0].replace(/,/g, ''))
+  return Number.isFinite(parsed) ? parsed : 0
 }
 
 function serverCurrency(server: { currency?: string; price?: string | number }): string {
@@ -201,8 +263,8 @@ function serverPriceCNY(
   server: { price?: string | number; currency?: string },
   rates: ExchangeRates
 ): number {
-  const price = Number(server.price)
-  if (!server.price || !Number.isFinite(price) || price <= 0) return 0
+  const price = parsePriceAmount(server.price)
+  if (price <= 0) return 0
   const currency = serverCurrency(server)
   if (currency === 'CNY') return price
   const rate = rates[currency] || DEFAULT_EXCHANGE_RATES[currency] || 0
@@ -210,8 +272,12 @@ function serverPriceCNY(
 }
 
 function billingCycleDays(server: { billing_cycle?: string }): number {
-  if (!server.billing_cycle) return 0
-  return BILLING_CYCLE_DAYS[server.billing_cycle] || 0
+  const raw = String(server.billing_cycle || '').trim()
+  if (!raw) return 0
+  const known = BILLING_CYCLE_DAYS[raw] || BILLING_CYCLE_DAYS[raw.toLowerCase()]
+  if (known) return known
+  const numeric = Number(raw)
+  return Number.isFinite(numeric) && numeric > 0 ? numeric : 0
 }
 
 export function remainingValueCNY(
@@ -230,7 +296,8 @@ export function remainingValueCNY(
   if (priceCNY <= 0) return 0
 
   const expireDate = String(server.expire_date || '').trim()
-  if (!expireDate) return 0
+  // 无到期日的付费节点按永久/买断计入原价，与总价值口径保持一致
+  if (!expireDate) return priceCNY
   const expiredAt = new Date(`${expireDate}T00:00:00`).getTime()
   if (!Number.isFinite(expiredAt)) return 0
 
@@ -239,7 +306,7 @@ export function remainingValueCNY(
   if (diffMs / (MS_PER_DAY * 365) > LONG_TERM_YEARS) return priceCNY
 
   const cycleDays = billingCycleDays(server)
-  if (cycleDays <= 0) return priceCNY
+  if (cycleDays <= 0) return 0
 
   return Math.min(priceCNY, (priceCNY * diffMs) / (cycleDays * MS_PER_DAY))
 }
@@ -282,12 +349,9 @@ export function sumRemainingValueCNY(
 
 export function formatCNY(amount: number): string {
   const safe = Number.isFinite(amount) ? amount : 0
-  const value = new Intl.NumberFormat('zh-CN', {
-    maximumFractionDigits: 2,
-    minimumFractionDigits: Math.abs(safe) < 100000 ? 2 : 0,
-    notation: Math.abs(safe) >= 100000 ? 'compact' : 'standard',
-  }).format(safe)
-  return `${CURRENCY_SYMBOLS.CNY || '¥'}${value}`
+  const formatter =
+    Math.abs(safe) >= 100000 ? CNY_FORMAT_COMPACT : CNY_FORMAT_STANDARD
+  return `${CURRENCY_SYMBOLS.CNY || '¥'}${formatter.format(safe)}`
 }
 
 export async function getDailyExchangeRates(): Promise<{

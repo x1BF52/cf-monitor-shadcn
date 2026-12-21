@@ -19,18 +19,24 @@ export function NeonGradientCard({
   const [size, setSize] = React.useState({ width: 0, height: 0 })
 
   React.useEffect(() => {
+    const el = containerRef.current
+    if (!el) return
     const update = () => {
-      if (containerRef.current) {
-        setSize({
-          width: containerRef.current.offsetWidth,
-          height: containerRef.current.offsetHeight,
-        })
-      }
+      const width = el.offsetWidth
+      const height = el.offsetHeight
+      setSize((prev) =>
+        prev.width === width && prev.height === height ? prev : { width, height }
+      )
     }
     update()
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(update)
+      observer.observe(el)
+      return () => observer.disconnect()
+    }
     window.addEventListener('resize', update)
     return () => window.removeEventListener('resize', update)
-  }, [children])
+  }, [])
 
   return (
     <div

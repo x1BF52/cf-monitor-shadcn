@@ -88,29 +88,52 @@ export function Dashboard() {
     }
   }, [sorted])
 
-  // 财务（统一人民币）：总价值 + 剩余价值总和 + 每台节点剩余值
+  const [billingNow] = React.useState(() => Date.now())
+
+  // 财务（统一人民币）：仅在节点计费字段或汇率变化时重算，避免每次 WS 推送都全量重算
+  const billingPayload = React.useMemo(() => {
+    if (!showBilling) return ''
+    return JSON.stringify(
+      sorted.map((s) => ({
+        id: s.id,
+        price: s.price,
+        currency: s.currency,
+        billing_cycle: s.billing_cycle,
+        expire_date: s.expire_date,
+        tags: s.tags,
+      }))
+    )
+  }, [sorted, showBilling])
+
   const { totalValue, remainingTotal, remainingById } = React.useMemo(() => {
-    if (!showBilling) {
+    if (!showBilling || !billingPayload) {
       return {
         totalValue: 0,
         remainingTotal: 0,
         remainingById: {} as Record<string, number>,
       }
     }
-    const now = Date.now()
+    const items = JSON.parse(billingPayload) as {
+      id: string
+      price?: string | number
+      currency?: string
+      billing_cycle?: string
+      expire_date?: string
+      tags?: string
+    }[]
     const byId: Record<string, number> = {}
     let total = 0
-    for (const server of sorted) {
-      const value = remainingValueCNY(server, rates, now)
-      byId[server.id] = value
+    for (const item of items) {
+      const value = remainingValueCNY(item, rates, billingNow)
+      byId[item.id] = value
       total += value
     }
     return {
-      totalValue: sumTotalValueCNY(sorted, rates),
+      totalValue: sumTotalValueCNY(items, rates),
       remainingTotal: total,
       remainingById: byId,
     }
-  }, [sorted, rates, showBilling])
+  }, [billingPayload, rates, showBilling, billingNow])
 
   const regions = Object.entries(regionStats).sort(
     (a, b) => b[1] - a[1]
@@ -242,6 +265,7 @@ export function Dashboard() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="搜索节点…"
+              aria-label="搜索节点"
               className="w-44 pl-8"
             />
           </div>
@@ -250,7 +274,10 @@ export function Dashboard() {
       </div>
 
       {error && (
-        <div className="mt-6 rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
+        <div
+          role="alert"
+          className="mt-6 rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive"
+        >
           加载失败：{error}
         </div>
       )}
