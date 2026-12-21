@@ -15,7 +15,7 @@ import type { Server } from '@/lib/types'
 import { cn } from '@/lib/utils'
 
 const LEVEL_BG: Record<HealthLevel, string> = {
-  empty: 'var(--muted)',
+  empty: 'var(--border)',
   excellent: 'var(--ping-good)',
   good: 'var(--ping-low)',
   warn: 'var(--ping-warn)',
@@ -240,7 +240,7 @@ function ThreeNetPanelBase({
                       className={cn(
                         'block h-1.5 flex-1 rounded-full transition-[opacity,transform] duration-150',
                         isEmpty
-                          ? 'opacity-70'
+                          ? 'opacity-40'
                           : 'opacity-85 hover:scale-y-125 hover:opacity-100'
                       )}
                       style={{ backgroundColor: LEVEL_BG[bucket.level] }}

@@ -111,9 +111,9 @@
   --network-cm: oklch(0.56 0.16 158);
   --network-bgp: oklch(0.56 0.19 300);
 
-  /* 三网状态条克制色阶：低延迟柔绿 / 高延迟通达淡灰蓝 / 轻丢包柔和琥珀 / 重丢包或超时柔和红 */
-  --ping-good: oklch(0.62 0.12 158);
-  --ping-low: oklch(0.75 0.04 250);
+  /* 三网状态条克制色阶：低延迟柔绿 / 正常高延迟柔蓝 / 轻丢包柔和琥珀 / 重丢包或超时柔和红 */
+  --ping-good: oklch(0.62 0.13 158);
+  --ping-low: oklch(0.65 0.12 242);
   --ping-warn: oklch(0.7 0.14 68);
   --ping-bad: oklch(0.62 0.18 24);
 
@@ -170,9 +170,9 @@
   --network-cm: oklch(0.72 0.15 158);
   --network-bgp: oklch(0.72 0.17 300);
 
-  /* 暗色克制状态条色阶：无荧光刺眼感 */
-  --ping-good: oklch(0.66 0.11 158);
-  --ping-low: oklch(0.52 0.045 250);
+  /* 暗色克制状态条色阶：无荧光刺眼感，与无数据灰格清晰区分 */
+  --ping-good: oklch(0.67 0.12 158);
+  --ping-low: oklch(0.68 0.12 242);
   --ping-warn: oklch(0.74 0.13 72);
   --ping-bad: oklch(0.65 0.17 24);
 
