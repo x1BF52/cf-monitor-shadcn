@@ -28,7 +28,7 @@ export function Footer({
           rel="noreferrer"
           className="underline-offset-4 hover:text-foreground hover:underline"
         >
-          cf-monitor-shadcn
+          Not Nezha
         </a>
       </div>
       <div className="text-[11px]">

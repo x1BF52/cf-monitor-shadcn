@@ -24,7 +24,8 @@ describe('three-net status strip logic', () => {
   it('reserves warn/bad bar colors for actual packet loss and keeps reachable high-latency calm', () => {
     assert.equal(latencyTextLevel(50), 'excellent')
     assert.equal(latencyTextLevel(150), 'good')
-    assert.equal(latencyTextLevel(314), 'warn')
+    // 500ms 可达高延迟文字仍保持冷静 good，不标黄
+    assert.equal(latencyTextLevel(500), 'good')
 
     assert.equal(lossLevel(0), 'excellent')
     assert.equal(lossLevel(5), 'warn')

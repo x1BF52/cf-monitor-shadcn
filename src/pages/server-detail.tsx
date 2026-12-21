@@ -131,6 +131,11 @@ function DetailRow({
 
 export function ServerDetail() {
   const { id } = useParams<{ id: string }>()
+  if (!id) return null
+  return <ServerDetailContent key={id} id={id} />
+}
+
+function ServerDetailContent({ id }: { id: string }) {
   const navigate = useNavigate()
   const location = useLocation()
   const { config, ensureSysConfig, visibility, netNames, rates } = useApp()
@@ -199,8 +204,6 @@ export function ServerDetail() {
     if (!server || !visibility.showThreeNet) return []
     return buildLiveCarriers(server, netNames)
   }, [server, visibility.showThreeNet, netNames])
-
-  if (!id) return null
 
   if (!server) {
     if (serverError) {
@@ -532,10 +535,35 @@ export function ServerDetail() {
 
         {/* ④ 历史指标与峰值 */}
         <Card className="shadow-none">
-          <CardHeader className="px-4 pb-0 sm:px-5">
+          <CardHeader className="flex flex-row items-center justify-between gap-2 px-4 pb-0 sm:px-5">
             <CardTitle className="flex items-center gap-2 text-sm font-semibold text-foreground">
               <Activity className="size-4 text-muted-foreground" /> 历史指标
             </CardTitle>
+            <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
+              {historyFetchedAt && (
+                <span>
+                  更新于{' '}
+                  {new Date(historyFetchedAt).toLocaleTimeString('zh-CN', {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </span>
+              )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="size-6 text-muted-foreground hover:text-foreground"
+                onClick={retryHistory}
+                disabled={historyLoading}
+                aria-label="刷新历史数据"
+                title="刷新历史数据"
+              >
+                <RefreshCw
+                  className={cn('size-3', historyLoading && 'animate-spin')}
+                />
+              </Button>
+            </div>
           </CardHeader>
           <CardContent className="px-4 sm:px-5">
             <HistoryChart

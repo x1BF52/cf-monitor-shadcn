@@ -125,6 +125,7 @@ export function parseWsBatchUpdate(raw: unknown): WsBatchUpdate | null {
   if (!isRecord(raw) || raw.type !== 'batchUpdate') return null
   if (!Array.isArray(raw.updates)) return null
 
+  const batchTs = toFiniteNumber(raw.ts) ?? 0
   const updates: WsBatchUpdate['updates'] = []
   for (const item of raw.updates) {
     if (!isRecord(item)) continue
@@ -133,7 +134,7 @@ export function parseWsBatchUpdate(raw: unknown): WsBatchUpdate | null {
     if (Array.isArray(item.samples)) {
       for (const s of item.samples) {
         if (!isRecord(s)) continue
-        const ts = toFiniteNumber(s.ts) ?? Date.now()
+        const ts = toFiniteNumber(s.ts) ?? batchTs
         const sample: Sample = { ts }
         if (isRecord(s.data)) sample.data = s.data as Partial<Server>
         if (isRecord(s.payload)) sample.payload = s.payload as Partial<Server>
@@ -148,7 +149,7 @@ export function parseWsBatchUpdate(raw: unknown): WsBatchUpdate | null {
 
   return {
     type: 'batchUpdate',
-    ts: toFiniteNumber(raw.ts) ?? Date.now(),
+    ts: batchTs,
     updates,
   }
 }
@@ -156,16 +157,31 @@ export function parseWsBatchUpdate(raw: unknown): WsBatchUpdate | null {
 export function applySampleIfNewer(
   server: Server,
   sample: Sample,
-  fallbackNow = Date.now()
+  fallbackNow?: number
 ): { server: Server; changed: boolean } {
-  const sampleTs = Number.isFinite(sample.ts) && sample.ts > 0 ? sample.ts : fallbackNow
+  const rawPatch = sample.data || sample.payload || sample.metrics
+  const patch = sanitizeSamplePatch(rawPatch)
+  // 无任何有效指标字段的空样本不得刷新节点心跳，避免离线节点被误刷回在线
+  if (Object.keys(patch).length === 0) {
+    return { server, changed: false }
+  }
+
+  const explicitTs =
+    Number.isFinite(sample.ts) && sample.ts > 0 ? sample.ts : null
+  const patchTs =
+    typeof patch.timestamp === 'number' && patch.timestamp > 0
+      ? patch.timestamp
+      : null
+  const sampleTs = explicitTs ?? patchTs ?? (fallbackNow && fallbackNow > 0 ? fallbackNow : null)
+  if (sampleTs === null) {
+    return { server, changed: false }
+  }
+
   const currentTs = server.last_updated ?? 0
   if (currentTs > 0 && sampleTs < currentTs) {
     return { server, changed: false }
   }
 
-  const rawPatch = sample.data || sample.payload || sample.metrics
-  const patch = sanitizeSamplePatch(rawPatch)
   return {
     server: {
       ...server,

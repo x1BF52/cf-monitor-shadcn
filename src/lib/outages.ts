@@ -39,16 +39,17 @@ export function medianGap(sortedTimestamps: number[]): number {
   return (left + right) / 2
 }
 
-// 统一的异常空档阈值：供历史折线图断点与断线记录分析共享，确保图文结论完全一致
+// 统一的异常空档阈值：供历史折线图断点与断线记录分析共享，确保图文结论完全一致。
+// 长周期历史经后端降采样聚合时，中位采样间隔 gap 可能远大于 Agent 上报间隔，
+// 因此取两者的较大值作为基础步长，避免把正常的聚合间隔误判为连续断线。
 export function computeGapThreshold(
   sortedTimestamps: number[],
   expectedIntervalMs?: number
 ): number {
   const gap = medianGap(sortedTimestamps)
-  const baseInterval =
-    expectedIntervalMs && expectedIntervalMs > 0
-      ? Math.min(gap || expectedIntervalMs, expectedIntervalMs * 2)
-      : gap
+  const expected =
+    expectedIntervalMs && expectedIntervalMs > 0 ? expectedIntervalMs : 0
+  const baseInterval = gap > 0 ? Math.max(gap, expected) : expected
   return Math.max(baseInterval * 3, 180_000)
 }
 
@@ -79,6 +80,19 @@ export function analyzeOutages(
 
   pts.sort((a, b) => a - b)
   const threshold = computeGapThreshold(pts, options.expectedIntervalMs)
+
+  // 仅有一条历史采样时：若节点在线无法证明全窗口无断线，返回 insufficient；
+  // 若节点离线且末端空档已超过阈值，仍报告进行中的断线。
+  if (pts.length < 2) {
+    const onlyTs = pts[0] ?? since
+    if (!options.isLiveOnline && windowEnd - onlyTs > threshold) {
+      return {
+        status: 'ok',
+        outages: [{ start: onlyTs, end: windowEnd, ongoing: true }],
+      }
+    }
+    return { status: 'insufficient', outages: [] }
+  }
 
   const out: Outage[] = []
   const firstTs = pts[0] ?? since

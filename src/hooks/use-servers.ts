@@ -183,6 +183,7 @@ export function useServers(
         if (!msg || msg.updates.length === 0) return
 
         const now = Date.now()
+        let anyApplied = false
         setServers((prev) => {
           const map = new Map(prev.map((s) => [s.id, s]))
           let changed = false
@@ -191,16 +192,19 @@ export function useServers(
             for (const sample of update.samples) {
               const current = map.get(update.serverId)
               if (!current) continue
-              const applied = applySampleIfNewer(current, sample, now)
+              const applied = applySampleIfNewer(current, sample)
               if (applied.changed) {
                 map.set(update.serverId, applied.server)
                 changed = true
+                anyApplied = true
               }
             }
           }
           return changed ? prev.map((s) => map.get(s.id) ?? s) : prev
         })
-        setLastSyncAt(now)
+        if (anyApplied) {
+          setLastSyncAt(now)
+        }
       }
       socket.onclose = () => {
         if (ws !== socket) return

@@ -249,8 +249,9 @@ export function formatExpiry(
   tone: ExpiryTone
   daysLeft: number | null
 } {
+  // 无到期日（如按量计费/未填写）返回空文本，不误标为「永久」
   if (!dateStr || !dateStr.trim()) {
-    return { text: '永久', tone: 'muted', daysLeft: null }
+    return { text: '', tone: 'muted', daysLeft: null }
   }
   const endMs = parseExpiryEndMs(dateStr)
   if (endMs === null) {
@@ -270,6 +271,10 @@ export function formatExpiry(
     return { text: '今日到期', tone: 'warning', daysLeft: 0 }
   }
   const days = Math.floor(diffMs / MS_PER_DAY)
+  // 超长期（>100 年）买断节点展示为「永久」，与剩余价值口径保持一致
+  if (diffMs / (MS_PER_DAY * 365) > 100) {
+    return { text: '永久', tone: 'muted', daysLeft: days }
+  }
   if (days <= 30) {
     return { text: `剩余 ${days} 天`, tone: 'warning', daysLeft: days }
   }

@@ -1,5 +1,6 @@
 {
-  "name": "cf-server-monitor-theme-shadcn",
+  "name": "cfsm-theme-not-nezha",
+  "description": "Not Nezha — A minimal, calm React theme for CF-Server-Monitor",
   "private": true,
   "version": "1.0.0",
   "type": "module",

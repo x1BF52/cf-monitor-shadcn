@@ -22,10 +22,9 @@ const LEVEL_BG: Record<HealthLevel, string> = {
   bad: 'var(--ping-bad)',
 }
 
-const PING_TEXT_CLASS: Record<'excellent' | 'good' | 'warn', string> = {
+const PING_TEXT_CLASS: Record<'excellent' | 'good', string> = {
   excellent: 'text-[var(--ping-good-foreground)]',
   good: 'text-foreground',
-  warn: 'text-[var(--ping-warn-foreground)]',
 }
 
 const LOSS_TEXT_CLASS: Record<'excellent' | 'warn' | 'bad', string> = {

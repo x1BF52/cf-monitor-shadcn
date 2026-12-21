@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
+import { DEFAULT_EXCHANGE_RATES } from '../src/lib/finance.ts'
 import { resolveApiBases } from '../src/lib/api.ts'
-import { analyzeOutages } from '../src/lib/outages.ts'
+import { analyzeOutages, computeGapThreshold } from '../src/lib/outages.ts'
 import { initPreferences, sanitizePreferences } from '../src/lib/preferences.ts'
+import { sortServers } from '../src/lib/server-sort.ts'
+import type { Server } from '../src/lib/types.ts'
 import { resolveVisibilityPolicy } from '../src/lib/visibility.ts'
 
 describe('outages, preferences, api & visibility', () => {
@@ -119,5 +122,85 @@ describe('outages, preferences, api & visibility', () => {
     assert.equal(policy.showValue, false)
     assert.equal(policy.showTraffic, false)
     assert.equal(policy.showThreeNet, false)
+
+    // sysConfig 未加载完成时受控字段默认闭合，避免直达详情页提前放行
+    const unloaded = resolveVisibilityPolicy(undefined)
+    assert.equal(unloaded.showPrice, false)
+    assert.equal(unloaded.showExpire, false)
+    assert.equal(unloaded.showValue, false)
+    assert.equal(unloaded.showTraffic, false)
+    assert.equal(unloaded.showThreeNet, false)
+
+    // 兼容 D1 字符串布尔值 "0" / "1"
+    const stringFlags = resolveVisibilityPolicy({
+      show_price: '0' as unknown as boolean,
+      show_expire: '1' as unknown as boolean,
+      show_tf: '0' as unknown as boolean,
+      show_three_net_details: '1' as unknown as boolean,
+    })
+    assert.equal(stringFlags.showPrice, false)
+    assert.equal(stringFlags.showExpire, true)
+    assert.equal(stringFlags.showTraffic, false)
+    assert.equal(stringFlags.showThreeNet, true)
+  })
+
+  it('handles single-sample insufficient status, long-window aggregation gap, and separated traffic sorting', () => {
+    const t0 = 1_700_000_000_000
+    // 单个采样点且在线：无法得出“全窗口无断线”结论，返回 insufficient
+    const singleLive = analyzeOutages([{ timestamp: t0 - 60_000 }], t0 - 3_600_000, t0, {
+      isLiveOnline: true,
+    })
+    assert.equal(singleLive.status, 'insufficient')
+
+    // 长周期聚合间隔（5分钟）大于 Agent 上报间隔（30秒）时，不应被误判为断线
+    const aggPoints = [
+      t0 - 1_200_000,
+      t0 - 900_000,
+      t0 - 600_000,
+      t0 - 300_000,
+      t0,
+    ]
+    assert.equal(computeGapThreshold(aggPoints, 30_000), 900_000)
+
+    // 表格流量排序：有配额按百分比独立排在前面，无限流量按字节排在后面，绝不混排
+    const servers: Server[] = [
+      {
+        id: 'unlimited-small',
+        name: 'Unlimited 1MB',
+        net_rx_monthly: 1024 * 1024,
+        net_tx_monthly: 0,
+      },
+      {
+        id: 'quota-99',
+        name: 'Quota 99%',
+        traffic_limit: '100',
+        net_rx_monthly: 99 * 1024 ** 3,
+        net_tx_monthly: 0,
+      },
+      {
+        id: 'quota-20',
+        name: 'Quota 20%',
+        traffic_limit: '100',
+        net_rx_monthly: 20 * 1024 ** 3,
+        net_tx_monthly: 0,
+      },
+      {
+        id: 'unlimited-big',
+        name: 'Unlimited 50GB',
+        net_rx_monthly: 50 * 1024 ** 3,
+        net_tx_monthly: 0,
+      },
+    ]
+    const onlineMap = new Map(servers.map((s) => [s.id, true]))
+    const desc = sortServers(servers, 'traffic', 'desc', onlineMap, DEFAULT_EXCHANGE_RATES)
+    assert.deepEqual(
+      desc.map((s) => s.id),
+      ['quota-99', 'quota-20', 'unlimited-big', 'unlimited-small']
+    )
+    const asc = sortServers(servers, 'traffic', 'asc', onlineMap, DEFAULT_EXCHANGE_RATES)
+    assert.deepEqual(
+      asc.map((s) => s.id),
+      ['quota-20', 'quota-99', 'unlimited-small', 'unlimited-big']
+    )
   })
 })

@@ -62,11 +62,21 @@ describe('server-sync', () => {
     assert.equal(patch.load_avg, '0.12 0.10 0.08')
   })
 
-  it('rejects out-of-order older WS samples', () => {
+  it('rejects out-of-order older WS samples and ignores empty/timestamp-less samples', () => {
     const current = makeServer({ cpu: 85, last_updated: 5_000 })
     const older = applySampleIfNewer(current, { ts: 4_000, data: { cpu: 12 } })
     assert.equal(older.changed, false)
     assert.equal(older.server.cpu, 85)
+
+    // 空样本不得把离线节点误刷回在线
+    const empty = applySampleIfNewer(current, { ts: 9_000, data: {} })
+    assert.equal(empty.changed, false)
+    assert.equal(empty.server.last_updated, 5_000)
+
+    // 缺少有效时间戳的样本不得用客户端时间伪造心跳
+    const noTs = applySampleIfNewer(current, { ts: 0, data: { cpu: 50 } })
+    assert.equal(noTs.changed, false)
+    assert.equal(noTs.server.last_updated, 5_000)
 
     const newer = applySampleIfNewer(current, { ts: 6_000, data: { cpu: 40 } })
     assert.equal(newer.changed, true)

@@ -61,11 +61,10 @@ export function parseLossScalar(raw: unknown): number | null {
   return null
 }
 
-// 数值文字的克制延迟分级：<100ms 柔绿，100-239ms 中性深色，>=240ms 柔和琥珀
-export function latencyTextLevel(ms: number): 'excellent' | 'good' | 'warn' {
-  if (ms < 100) return 'excellent'
-  if (ms < 240) return 'good'
-  return 'warn'
+// 数值文字的冷静延迟分级：可达高延迟保持中性深色，仅丢包/超时才给告警色
+export function latencyTextLevel(ms: number): 'excellent' | 'good' {
+  if (ms < 120) return 'excellent'
+  return 'good'
 }
 
 // 丢包率分级：0% 正常，(0, 10%) 柔和琥珀，>=10% 柔和红

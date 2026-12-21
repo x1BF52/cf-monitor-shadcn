@@ -17,6 +17,7 @@ import {
   formatSpeedCompact,
   formatUptime,
   getUsageBarClass,
+  timeAgo,
   trafficLimitBytes,
   trafficUsedBytes,
   usedPercent,
@@ -119,7 +120,11 @@ function ServerCardCompactBase({
               {server.name}
             </span>
           </div>
-          <span className="shrink-0 text-xs text-destructive/90">离线</span>
+          <span className="shrink-0 text-xs text-destructive/90 tabular-nums">
+            {server.last_updated
+              ? `离线 · ${timeAgo(server.last_updated, now)}`
+              : '离线'}
+          </span>
         </Card>
       </Link>
     )

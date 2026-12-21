@@ -189,12 +189,13 @@ const ServerTableRow = React.memo(function ServerTableRow({
         <TableCell
           className={cn(
             'text-right tabular-nums',
+            !expiry.text && 'text-muted-foreground',
             expiry.tone === 'destructive' && 'font-medium text-destructive',
             expiry.tone === 'warning' &&
               'font-medium text-[var(--status-warning-foreground)]'
           )}
         >
-          {expiry.text}
+          {expiry.text || '—'}
         </TableCell>
       )}
       <TableCell className="text-right tabular-nums">

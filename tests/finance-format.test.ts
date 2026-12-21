@@ -70,7 +70,9 @@ describe('finance & format consistency', () => {
 
   it('handles pay-as-you-go (no expiry), long-term buyout, free, and unknown cycle nodes properly', () => {
     const now = new Date(2026, 0, 1, 0, 0, 0).getTime()
-    // 无到期日（如按量计费）不虚构剩余价值
+    // 无到期日（如按量计费）不虚构剩余价值，且不误标为「永久」
+    assert.equal(formatExpiry('', now).text, '')
+    assert.equal(formatExpiry(undefined, now).text, '')
     assert.equal(
       remainingValueCNY(
         { price: 0.48, currency: 'USD', billing_cycle: 'month' },
@@ -79,7 +81,8 @@ describe('finance & format consistency', () => {
       ),
       0
     )
-    // 超长期（>100 年）买断按原价计入
+    // 超长期（>100 年）买断按原价计入，并显示为「永久」
+    assert.equal(formatExpiry('2150-01-01', now).text, '永久')
     assert.equal(
       remainingValueCNY(
         { price: 100, currency: 'CNY', expire_date: '2150-01-01' },

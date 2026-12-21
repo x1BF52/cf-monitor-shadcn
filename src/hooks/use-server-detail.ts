@@ -8,130 +8,123 @@ import {
 } from '@/lib/server-sync'
 import type { HistoryPoint, Server } from '@/lib/types'
 
-export function useServerDetail(id: string | undefined, initialHours = 1) {
+interface HistorySnapshot {
+  key: string
+  tick: number
+  data: HistoryPoint[]
+  fetchedAt: number | null
+  error: string | null
+}
+
+// 注意：调用方应按 `key={id}` 挂载详情内容组件，让节点切换自然创建全新状态，
+// 避免在 effect 中同步重置 state 触发重复历史请求。
+export function useServerDetail(id: string, initialHours = 1) {
   const [server, setServer] = React.useState<Server | null>(null)
   const [serverLoading, setServerLoading] = React.useState(true)
   const [serverError, setServerError] = React.useState<string | null>(null)
-
-  const [history, setHistory] = React.useState<HistoryPoint[]>([])
-  const [historyLoading, setHistoryLoading] = React.useState(true)
-  const [historyError, setHistoryError] = React.useState<string | null>(null)
-  const [historyFetchedAt, setHistoryFetchedAt] = React.useState<number | null>(
-    null
-  )
+  const [serverReloadTick, setServerReloadTick] = React.useState(0)
 
   const [hours, setHours] = React.useState(initialHours)
+  const [historyReloadTick, setHistoryReloadTick] = React.useState(0)
+  const requestKey = `${id}:${hours}`
+  const [historyState, setHistoryState] = React.useState<HistorySnapshot>({
+    key: '',
+    tick: -1,
+    data: [],
+    fetchedAt: null,
+    error: null,
+  })
+
   const serverSeqRef = React.useRef(0)
-  const serverAbortRef = React.useRef<AbortController | null>(null)
   const historySeqRef = React.useRef(0)
-  const historyAbortRef = React.useRef<AbortController | null>(null)
-  const refreshServerRef = React.useRef<() => Promise<void>>(async () => {})
-  const refreshHistoryRef = React.useRef<
-    (opts?: { clearBeforeFetch?: boolean }) => Promise<void>
-  >(async () => {})
+  const hoursRef = React.useRef(hours)
+  const historyTickRef = React.useRef(historyReloadTick)
 
-  const refreshServer = React.useCallback(async () => {
-    if (!id) return
-    serverAbortRef.current?.abort()
+  React.useEffect(() => {
+    hoursRef.current = hours
+  }, [hours])
+
+  React.useEffect(() => {
+    historyTickRef.current = historyReloadTick
+  }, [historyReloadTick])
+
+  // 拉取节点详情（仅在异步响应后更新状态，避免 effect 内同步 setState）
+  React.useEffect(() => {
     const controller = new AbortController()
-    serverAbortRef.current = controller
     const seq = ++serverSeqRef.current
-    try {
-      const data = await fetchServer(id, { signal: controller.signal })
-      if (seq === serverSeqRef.current && !controller.signal.aborted) {
-        setServer((prev) =>
-          prev && prev.id === data.id ? mergeServerSnapshot(prev, data) : data
-        )
-        setServerError(null)
-      }
-    } catch (err) {
-      if (
-        seq === serverSeqRef.current &&
-        !controller.signal.aborted &&
-        !(err instanceof Error && err.name === 'AbortError')
-      ) {
-        setServerError(err instanceof Error ? err.message : String(err))
-      }
-    } finally {
-      if (seq === serverSeqRef.current && !controller.signal.aborted) {
-        setServerLoading(false)
-      }
-    }
-  }, [id])
-
-  const refreshHistory = React.useCallback(
-    async (opts?: { clearBeforeFetch?: boolean }) => {
-      if (!id) return
-      historyAbortRef.current?.abort()
-      const controller = new AbortController()
-      historyAbortRef.current = controller
-      const seq = ++historySeqRef.current
-
-      if (opts?.clearBeforeFetch) {
-        setHistory([])
-      }
-      setHistoryLoading(true)
-      try {
-        const rows = await fetchHistory(id, hours, {
-          signal: controller.signal,
-        })
-        if (seq === historySeqRef.current && !controller.signal.aborted) {
-          setHistory(Array.isArray(rows) ? rows : [])
-          setHistoryError(null)
-          setHistoryFetchedAt(Date.now())
+    fetchServer(id, { signal: controller.signal })
+      .then((data) => {
+        if (seq === serverSeqRef.current && !controller.signal.aborted) {
+          setServer((prev) =>
+            prev && prev.id === data.id ? mergeServerSnapshot(prev, data) : data
+          )
+          setServerError(null)
         }
-      } catch (err) {
+      })
+      .catch((err: unknown) => {
+        if (
+          seq === serverSeqRef.current &&
+          !controller.signal.aborted &&
+          !(err instanceof Error && err.name === 'AbortError')
+        ) {
+          setServerError(err instanceof Error ? err.message : String(err))
+        }
+      })
+      .finally(() => {
+        if (seq === serverSeqRef.current && !controller.signal.aborted) {
+          setServerLoading(false)
+        }
+      })
+
+    return () => {
+      serverSeqRef.current += 1
+      controller.abort()
+    }
+  }, [id, serverReloadTick])
+
+  // 拉取历史曲线数据（以 requestKey + tick 派生加载态，切换范围无重复请求）
+  React.useEffect(() => {
+    const controller = new AbortController()
+    const seq = ++historySeqRef.current
+    const targetKey = `${id}:${hours}`
+    const targetTick = historyReloadTick
+
+    fetchHistory(id, hours, { signal: controller.signal })
+      .then((rows) => {
+        if (seq === historySeqRef.current && !controller.signal.aborted) {
+          setHistoryState({
+            key: targetKey,
+            tick: targetTick,
+            data: Array.isArray(rows) ? rows : [],
+            fetchedAt: Date.now(),
+            error: null,
+          })
+        }
+      })
+      .catch((err: unknown) => {
         if (
           seq === historySeqRef.current &&
           !controller.signal.aborted &&
           !(err instanceof Error && err.name === 'AbortError')
         ) {
-          setHistoryError(err instanceof Error ? err.message : String(err))
+          setHistoryState((prev) => ({
+            key: targetKey,
+            tick: targetTick,
+            data: prev.key === targetKey ? prev.data : [],
+            fetchedAt: prev.key === targetKey ? prev.fetchedAt : null,
+            error: err instanceof Error ? err.message : String(err),
+          }))
         }
-      } finally {
-        if (seq === historySeqRef.current && !controller.signal.aborted) {
-          setHistoryLoading(false)
-        }
-      }
-    },
-    [id, hours]
-  )
+      })
 
-  React.useEffect(() => {
-    refreshServerRef.current = refreshServer
-  }, [refreshServer])
-
-  React.useEffect(() => {
-    refreshHistoryRef.current = refreshHistory
-  }, [refreshHistory])
-
-  // 切换节点时重置详情状态和时间范围
-  React.useEffect(() => {
-    if (!id) return
-    setHours(initialHours)
-    setServer(null)
-    setServerError(null)
-    setServerLoading(true)
-    refreshServer()
-    return () => {
-      serverSeqRef.current += 1
-      serverAbortRef.current?.abort()
-    }
-  }, [id, initialHours, refreshServer])
-
-  // 节点或时间范围变化时拉取历史（立即清空旧范围数据避免断线错配）
-  React.useEffect(() => {
-    if (!id) return
-    refreshHistory({ clearBeforeFetch: true })
     return () => {
       historySeqRef.current += 1
-      historyAbortRef.current?.abort()
+      controller.abort()
     }
-  }, [id, hours, refreshHistory])
+  }, [id, hours, historyReloadTick])
 
   // 单服务器实时订阅
   React.useEffect(() => {
-    if (!id) return
     let ws: WebSocket | null = null
     let timer: ReturnType<typeof setTimeout> | null = null
     let closed = false
@@ -187,13 +180,12 @@ export function useServerDetail(id: string | undefined, initialHours = 1) {
           .flatMap((u) => u.samples)
         if (relevantSamples.length === 0) return
 
-        const now = Date.now()
         setServer((prev) => {
           if (!prev) return prev
           let next = prev
           let changed = false
           for (const sample of relevantSamples) {
-            const applied = applySampleIfNewer(next, sample, now)
+            const applied = applySampleIfNewer(next, sample)
             if (applied.changed) {
               next = applied.server
               changed = true
@@ -222,8 +214,39 @@ export function useServerDetail(id: string | undefined, initialHours = 1) {
       if (document.hidden) {
         cleanupWs()
       } else {
-        refreshServerRef.current()
-        refreshHistoryRef.current({ clearBeforeFetch: false })
+        // 切回前台时静默刷新详情与历史，不清空现有画面
+        const seqS = ++serverSeqRef.current
+        fetchServer(id)
+          .then((data) => {
+            if (seqS === serverSeqRef.current) {
+              setServer((prev) =>
+                prev && prev.id === data.id
+                  ? mergeServerSnapshot(prev, data)
+                  : data
+              )
+              setServerError(null)
+            }
+          })
+          .catch(() => undefined)
+
+        const currentHours = hoursRef.current
+        const currentKey = `${id}:${currentHours}`
+        const currentTick = historyTickRef.current
+        const seqH = ++historySeqRef.current
+        fetchHistory(id, currentHours)
+          .then((rows) => {
+            if (seqH === historySeqRef.current) {
+              setHistoryState({
+                key: currentKey,
+                tick: currentTick,
+                data: Array.isArray(rows) ? rows : [],
+                fetchedAt: Date.now(),
+                error: null,
+              })
+            }
+          })
+          .catch(() => undefined)
+
         connect()
       }
     }
@@ -236,6 +259,22 @@ export function useServerDetail(id: string | undefined, initialHours = 1) {
     }
   }, [id])
 
+  const historyMatchesKey = historyState.key === requestKey
+  const history = historyMatchesKey ? historyState.data : []
+  const historyError = historyMatchesKey ? historyState.error : null
+  const historyFetchedAt = historyMatchesKey ? historyState.fetchedAt : null
+  const historyLoading =
+    !historyMatchesKey || historyState.tick !== historyReloadTick
+
+  const retryServer = React.useCallback(() => {
+    setServerLoading(true)
+    setServerReloadTick((n) => n + 1)
+  }, [])
+
+  const retryHistory = React.useCallback(() => {
+    setHistoryReloadTick((n) => n + 1)
+  }, [])
+
   return {
     server,
     serverLoading,
@@ -246,7 +285,7 @@ export function useServerDetail(id: string | undefined, initialHours = 1) {
     historyFetchedAt,
     hours,
     setHours,
-    retryServer: refreshServer,
-    retryHistory: () => refreshHistory({ clearBeforeFetch: false }),
+    retryServer,
+    retryHistory,
   }
 }

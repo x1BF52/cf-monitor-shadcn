@@ -107,12 +107,17 @@ function ServerCardBase({
   const usedBytes = trafficUsedBytes(server)
   const trafficPercent = trafficPercentRaw(usedBytes, limitBytes)
   const expiry = formatExpiry(server.expire_date, now)
+  const priceText = showPrice
+    ? formatPrice(server.price, server.currency, server.billing_cycle)
+    : ''
+  const hasPrice = Boolean(priceText && priceText !== '-')
+  const hasExpire = Boolean(showExpire && expiry.text)
   const tags = (server.tags || '')
     .split(',')
     .map((t) => t.trim())
     .filter(Boolean)
 
-  const showBilling = showPrice || showExpire
+  const showBilling = hasPrice || hasExpire
 
   const shine = cardStyle === 'shine'
   const neon = cardStyle === 'neon'
@@ -270,20 +275,16 @@ function ServerCardBase({
           <div className="space-y-1 text-[11px]">
             {showBilling && (
               <div className="flex items-center justify-between gap-2">
-                {showPrice && (
+                {hasPrice && (
                   <span className="text-muted-foreground tabular-nums">
-                    {formatPrice(
-                      server.price,
-                      server.currency,
-                      server.billing_cycle
-                    )}
+                    {priceText}
                   </span>
                 )}
-                {showExpire && (
+                {hasExpire && (
                   <span
                     className={cn(
                       'font-medium tabular-nums',
-                      !showPrice && 'ml-auto',
+                      !hasPrice && 'ml-auto',
                       EXPIRY_TONE[expiry.tone]
                     )}
                   >
