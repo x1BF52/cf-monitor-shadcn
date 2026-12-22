@@ -289,7 +289,7 @@ export function useServerDetail(
     (batches: WsBatchUpdate[]) => {
       const relevantSamples = batches.flatMap((msg) =>
         msg.updates
-          .filter((u) => !u.serverId || u.serverId === id)
+          .filter((u) => u.serverId === id)
           .flatMap((u) => u.samples)
       )
       if (relevantSamples.length === 0) return

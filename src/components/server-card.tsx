@@ -240,13 +240,21 @@ function ServerCardBase({
           <div className="flex items-center justify-between gap-2">
             <span className="text-muted-foreground">下行</span>
             <span className="font-medium tabular-nums">
-              {formatSpeed(server.net_in_speed)}
+              {online ? (
+                formatSpeed(server.net_in_speed)
+              ) : (
+                <span className="text-muted-foreground">—</span>
+              )}
             </span>
           </div>
           <div className="flex items-center justify-between gap-2">
             <span className="text-muted-foreground">上行</span>
             <span className="font-medium tabular-nums">
-              {formatSpeed(server.net_out_speed)}
+              {online ? (
+                formatSpeed(server.net_out_speed)
+              ) : (
+                <span className="text-muted-foreground">—</span>
+              )}
             </span>
           </div>
           <div className="flex items-center justify-between gap-2">
@@ -258,7 +266,11 @@ function ServerCardBase({
           <div className="flex items-center justify-between gap-2">
             <span className="text-muted-foreground">运行</span>
             <span className="font-medium tabular-nums">
-              {formatUptime(server.boot_time, now)}
+              {online
+                ? formatUptime(server.boot_time, now)
+                : server.last_updated
+                  ? formatUptime(server.boot_time, server.last_updated)
+                  : '—'}
             </span>
           </div>
         </div>

@@ -238,6 +238,7 @@ export function useMonitorSocket({
 
     const onVisibility = () => {
       if (document.hidden) {
+        flushPending()
         cleanupWs('disconnected')
       } else if (enabledRef.current) {
         onResumeRef.current?.()
