@@ -36,6 +36,7 @@ export function useMonitorSocket({
   const [connection, setConnection] = React.useState<ConnectionState>(
     enabled ? 'connecting' : 'disconnected'
   )
+  const [pausedAt, setPausedAt] = React.useState<number | null>(null)
 
   const enabledRef = React.useRef(enabled)
   const timeoutMinutesRef = React.useRef(timeoutMinutes)
@@ -151,6 +152,7 @@ export function useMonitorSocket({
         }
       }
       setConnection(nextState)
+      setPausedAt(nextState === 'paused' ? Date.now() : null)
     }
 
     const connect = () => {
@@ -165,6 +167,7 @@ export function useMonitorSocket({
       }
       closedByUs = false
       setConnection('connecting')
+      setPausedAt(null)
       const socket = new WebSocket(wsUrl(path))
       ws = socket
       socket.onopen = () => {
@@ -258,5 +261,5 @@ export function useMonitorSocket({
     connectRef.current()
   }, [])
 
-  return { connection, reconnect }
+  return { connection, pausedAt, reconnect }
 }

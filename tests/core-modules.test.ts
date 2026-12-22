@@ -152,6 +152,26 @@ describe('outages, preferences, api & visibility', () => {
     })
     assert.equal(singleLive.status, 'insufficient')
 
+    // 节点离线且观察时钟推进超过阈值：应检出 ongoing 断线；但若受限于本地断连的 snapshotEnd，则不误报
+    const pts = [
+      { timestamp: t0 - 900_000 },
+      { timestamp: t0 - 840_000 },
+      { timestamp: t0 - 780_000 },
+    ]
+    const liveDrop = analyzeOutages(pts, t0 - 3_600_000, t0, {
+      isLiveOnline: false,
+    })
+    assert.equal(liveDrop.status, 'ok')
+    assert.equal(liveDrop.outages.length, 1)
+    assert.equal(liveDrop.outages[0]?.ongoing, true)
+
+    const cappedBySnapshot = analyzeOutages(pts, t0 - 3_600_000, t0, {
+      isLiveOnline: false,
+      snapshotEnd: t0 - 750_000,
+    })
+    assert.equal(cappedBySnapshot.status, 'ok')
+    assert.equal(cappedBySnapshot.outages.length, 0)
+
     // 长周期聚合间隔（5分钟）大于 Agent 上报间隔（30秒）时，不应被误判为断线
     const aggPoints = [
       t0 - 1_200_000,

@@ -31,10 +31,37 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useApp } from '@/hooks/use-app'
 import { useNow } from '@/hooks/use-now'
-import { sortServers, useServerFilters } from '@/hooks/use-server-filters'
+import {
+  ALL_FILTER_TAB,
+  decodeFilterTab,
+  encodeFilterTab,
+  sortServers,
+  useServerFilters,
+  type SortField,
+} from '@/hooks/use-server-filters'
 import { useServers } from '@/hooks/use-servers'
 import { remainingValueCNY, sumTotalValueCNY } from '@/lib/finance'
-import { isOnline, normalizeServerGroup, timeAgo } from '@/lib/format'
+import {
+  isOnline,
+  normalizeRegionCode,
+  normalizeServerGroup,
+  parseServerTags,
+  timeAgo,
+} from '@/lib/format'
+
+const SORT_FIELD_LABELS: Record<Exclude<SortField, 'default'>, string> = {
+  name: '名称',
+  status: '状态',
+  cpu: 'CPU',
+  ram: '内存',
+  disk: '磁盘',
+  netIn: '下行速率',
+  netOut: '上行速率',
+  traffic: '月流量',
+  price: '价格',
+  expire: '到期时间',
+  uptime: '运行时长',
+}
 
 export function Dashboard() {
   const {
@@ -57,7 +84,9 @@ export function Dashboard() {
     loading,
     error,
     connection,
+    pausedAt,
     lastSyncAt,
+    retryLoad,
     reconnect,
   } = useServers({
     wsTimeoutMinutes: config?.frontend_ws_timeout_minutes ?? 0,
@@ -79,9 +108,11 @@ export function Dashboard() {
     hasActiveFilters,
     setGroup,
     setRegion,
+    clearInvalidFilters,
     setStatus,
     setQuery,
     toggleSort,
+    clearSort,
     resetFilters,
   } = useServerFilters()
 
@@ -115,9 +146,8 @@ export function Dashboard() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [query, setQuery])
 
-  // 暂停连接时冻结快照基准时间，避免 5 分钟后将在线服务器误判为全站离线
-  const statusClock =
-    connection === 'paused' && lastSyncAt ? lastSyncAt : now
+  // 暂停连接时冻结用户观察时钟（而非覆盖节点真实心跳），避免离线节点误判在线或在线节点被判离线
+  const statusClock = pausedAt ?? now
 
   // 统一基于分层时钟计算在线状态，避免 React.memo 卡片状态滞后
   const onlineMap = React.useMemo(() => {
@@ -128,18 +158,26 @@ export function Dashboard() {
     return map
   }, [servers, statusClock])
 
+  // 后台关闭价格/到期/流量列时，拦截对应 URL 排序参数，防止暴露隐藏字段顺序
+  const effectiveSortBy: SortField = React.useMemo(() => {
+    if (sortBy === 'price' && !visibility.showPrice) return 'default'
+    if (sortBy === 'expire' && !visibility.showExpire) return 'default'
+    if (sortBy === 'traffic' && !visibility.showTraffic) return 'default'
+    return sortBy
+  }, [sortBy, visibility.showPrice, visibility.showExpire, visibility.showTraffic])
+
   const sorted = React.useMemo(
-    () => sortServers(servers, sortBy, sortDir, onlineMap, rates),
-    [servers, sortBy, sortDir, onlineMap, rates]
+    () => sortServers(servers, effectiveSortBy, sortDir, onlineMap, rates),
+    [servers, effectiveSortBy, sortDir, onlineMap, rates]
   )
 
   const filtered = React.useMemo(() => {
     let list =
-      group === 'all'
+      group === null
         ? sorted
         : sorted.filter((s) => normalizeServerGroup(s.server_group) === group)
-    if (region !== 'all') {
-      list = list.filter((s) => s.region === region)
+    if (region !== null) {
+      list = list.filter((s) => normalizeRegionCode(s.region) === region)
     }
     if (status === 'online') {
       list = list.filter((s) => onlineMap.get(s.id) === true)
@@ -149,7 +187,14 @@ export function Dashboard() {
     const q = deferredQuery.trim().toLowerCase()
     if (q) {
       list = list.filter((s) =>
-        [s.name, s.server_group, s.os, s.region, s.tags, s.cpu_info]
+        [
+          s.name,
+          normalizeServerGroup(s.server_group),
+          s.os,
+          normalizeRegionCode(s.region),
+          ...parseServerTags(s.tags),
+          s.cpu_info,
+        ]
           .filter(Boolean)
           .some((v) => String(v).toLowerCase().includes(q))
       )
@@ -211,7 +256,7 @@ export function Dashboard() {
     }
   }, [servers, rates, visibility.showValue, billingHourBucket])
 
-  // 聚合分组列表：自定义分组排前面，默认 Default 放最后；仅存在 >=2 个分组时显示分组切换
+  // 聚合分组列表（始终按全站计数）：自定义分组排前面，默认 Default 放最后；仅存在 >=2 个分组时显示分组切换
   const groups = React.useMemo(() => {
     const counts = new Map<string, number>()
     for (const s of servers) {
@@ -219,43 +264,66 @@ export function Dashboard() {
       counts.set(g, (counts.get(g) ?? 0) + 1)
     }
     return Array.from(counts.entries()).sort((a, b) => {
-      const aDefault = a[0].toLowerCase() === 'default'
-      const bDefault = b[0].toLowerCase() === 'default'
+      const aDefault = a[0] === 'Default'
+      const bDefault = b[0] === 'Default'
       if (aDefault !== bDefault) return aDefault ? 1 : -1
       return b[1] - a[1] || a[0].localeCompare(b[0], 'zh-CN')
     })
   }, [servers])
 
-  React.useEffect(() => {
-    if (
-      !loading &&
-      group !== 'all' &&
-      groups.length > 0 &&
-      !groups.some(([name]) => name === group)
-    ) {
-      setGroup('all')
-    }
-  }, [loading, group, groups, setGroup])
+  // 当前分组内的节点集合（地区作为下级筛选，计数跟随已选分组变化）
+  const groupScopedServers = React.useMemo(() => {
+    if (group === null) return servers
+    return servers.filter((s) => normalizeServerGroup(s.server_group) === group)
+  }, [servers, group])
 
-  // 优先从实时 servers 列表聚合地区计数，确保与真实节点数一致；空列表时回退 regionStats
+  // 从当前分组聚合地区计数；首屏尚未有 servers 且未选分组时回退归一化 regionStats
   const regions = React.useMemo(() => {
     const counts = new Map<string, number>()
-    for (const s of servers) {
-      if (s.region) {
-        counts.set(s.region, (counts.get(s.region) ?? 0) + 1)
+    for (const s of groupScopedServers) {
+      const code = normalizeRegionCode(s.region)
+      if (code) {
+        counts.set(code, (counts.get(code) ?? 0) + 1)
       }
     }
-    if (counts.size > 0) {
-      return Array.from(counts.entries()).sort((a, b) => b[1] - a[1])
+    if (counts.size > 0 || servers.length > 0) {
+      return Array.from(counts.entries()).sort(
+        (a, b) => b[1] - a[1] || a[0].localeCompare(b[0])
+      )
     }
-    return Object.entries(regionStats).sort((a, b) => b[1] - a[1])
-  }, [servers, regionStats])
+    for (const [rawCode, count] of Object.entries(regionStats)) {
+      const code = normalizeRegionCode(rawCode)
+      if (code) counts.set(code, (counts.get(code) ?? 0) + count)
+    }
+    return Array.from(counts.entries()).sort(
+      (a, b) => b[1] - a[1] || a[0].localeCompare(b[0])
+    )
+  }, [groupScopedServers, servers.length, regionStats])
+
+  // 统一原子校验 URL 中的失效分组与地区条件，避免旧链接或切分组后卡在死空列表
+  React.useEffect(() => {
+    if (loading || servers.length === 0) return
+    const invalidGroup =
+      group !== null && !groups.some(([name]) => name === group)
+    const invalidRegion =
+      region !== null &&
+      !invalidGroup &&
+      !regions.some(([code]) => code === region)
+    if (invalidGroup || invalidRegion) {
+      clearInvalidFilters({
+        clearGroup: invalidGroup,
+        clearRegion: invalidRegion,
+      })
+    }
+  }, [loading, servers.length, group, region, groups, regions, clearInvalidFilters])
 
   const siteTitle = config?.site_title || 'Not Nezha'
   const hasMultipleGroups = groups.length > 1
   const showGroupDropdown = groups.length > 4
   // 同时存在分组 Tab 与地区时，地区自动收敛为紧凑下拉菜单，保持单行极简工具栏
   const showRegionDropdown = regions.length > 5 || hasMultipleGroups
+  // 仅在多分组且当前查看「全部」时显示卡片上的分组胶囊，选中具体分组后隐藏重复标记
+  const showGroupTag = hasMultipleGroups && group === null
 
   // 私有站未登录或需人机验证时，呈现极简门禁而不请求受限数据
   if (
@@ -421,11 +489,12 @@ export function Dashboard() {
                         <Button
                           variant="outline"
                           size="sm"
+                          aria-label="按分组筛选节点"
                           className="h-9 gap-1.5 text-xs"
                         >
                           <Layers className="size-3.5 text-muted-foreground" />
                           <span className="max-w-24 truncate">
-                            {group === 'all' ? '全部分组' : group}
+                            {group === null ? '全部分组' : group}
                           </span>
                           <ChevronDown className="size-3.5 text-muted-foreground" />
                         </Button>
@@ -434,9 +503,9 @@ export function Dashboard() {
                         align="start"
                         className="max-h-64 overflow-y-auto"
                       >
-                        <DropdownMenuItem onClick={() => setGroup('all')}>
+                        <DropdownMenuItem onClick={() => setGroup(null)}>
                           全部分组（{servers.length}）
-                          {group === 'all' && (
+                          {group === null && (
                             <Check className="ml-auto size-4" />
                           )}
                         </DropdownMenuItem>
@@ -460,15 +529,26 @@ export function Dashboard() {
 
                   {!showGroupDropdown && (
                     <div className="hidden sm:block">
-                      <Tabs value={group} onValueChange={setGroup}>
-                        <TabsList className="h-auto flex-wrap">
-                          <TabsTrigger value="all" className="flex-none px-3">
+                      <Tabs
+                        value={encodeFilterTab('g', group)}
+                        onValueChange={(v) =>
+                          setGroup(decodeFilterTab('g', v))
+                        }
+                      >
+                        <TabsList
+                          aria-label="按分组筛选节点"
+                          className="h-auto flex-wrap"
+                        >
+                          <TabsTrigger
+                            value={ALL_FILTER_TAB}
+                            className="flex-none px-3"
+                          >
                             全部
                           </TabsTrigger>
                           {groups.map(([name, count]) => (
                             <TabsTrigger
                               key={name}
-                              value={name}
+                              value={encodeFilterTab('g', name)}
                               className="flex-none px-3"
                             >
                               {name} · {count}
@@ -493,10 +573,11 @@ export function Dashboard() {
                         <Button
                           variant="outline"
                           size="sm"
+                          aria-label="按地区筛选节点"
                           className="h-9 gap-1.5 text-xs"
                         >
                           <Globe className="size-3.5 text-muted-foreground" />
-                          <span>{region === 'all' ? '全部地区' : region}</span>
+                          <span>{region === null ? '全部地区' : region}</span>
                           <ChevronDown className="size-3.5 text-muted-foreground" />
                         </Button>
                       </DropdownMenuTrigger>
@@ -504,9 +585,9 @@ export function Dashboard() {
                         align="start"
                         className="max-h-64 overflow-y-auto"
                       >
-                        <DropdownMenuItem onClick={() => setRegion('all')}>
-                          全部地区（{servers.length}）
-                          {region === 'all' && (
+                        <DropdownMenuItem onClick={() => setRegion(null)}>
+                          全部地区（{groupScopedServers.length}）
+                          {region === null && (
                             <Check className="ml-auto size-4" />
                           )}
                         </DropdownMenuItem>
@@ -527,15 +608,26 @@ export function Dashboard() {
 
                   {!showRegionDropdown && (
                     <div className="hidden sm:block">
-                      <Tabs value={region} onValueChange={setRegion}>
-                        <TabsList className="h-auto flex-wrap">
-                          <TabsTrigger value="all" className="flex-none px-3">
+                      <Tabs
+                        value={encodeFilterTab('r', region)}
+                        onValueChange={(v) =>
+                          setRegion(decodeFilterTab('r', v))
+                        }
+                      >
+                        <TabsList
+                          aria-label="按地区筛选节点"
+                          className="h-auto flex-wrap"
+                        >
+                          <TabsTrigger
+                            value={ALL_FILTER_TAB}
+                            className="flex-none px-3"
+                          >
                             全部
                           </TabsTrigger>
                           {regions.map(([code, count]) => (
                             <TabsTrigger
                               key={code}
-                              value={code}
+                              value={encodeFilterTab('r', code)}
                               className="flex-none px-3"
                             >
                               {code} · {count}
@@ -570,7 +662,7 @@ export function Dashboard() {
                 type="button"
                 onClick={() => setQuery('')}
                 aria-label="清空搜索"
-                className="absolute top-1/2 right-2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                className="absolute top-1/2 right-1 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded text-muted-foreground hover:text-foreground"
               >
                 <X className="size-3.5" />
               </button>
@@ -587,18 +679,35 @@ export function Dashboard() {
         </div>
       </div>
 
-      {hasActiveFilters && (
-        <div className="mt-2.5 flex items-center justify-between text-xs text-muted-foreground">
+      {(hasActiveFilters || (view !== 'table' && effectiveSortBy !== 'default')) && (
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
           <span className="tabular-nums">
-            当前显示 {filtered.length} / 共 {servers.length} 台节点
+            {hasActiveFilters
+              ? `当前显示 ${filtered.length} / 共 ${servers.length} 台节点`
+              : `当前排序：按${SORT_FIELD_LABELS[effectiveSortBy as Exclude<SortField, 'default'>]}${sortDir === 'asc' ? '升序' : '降序'}`}
           </span>
-          <button
-            type="button"
-            onClick={resetFilters}
-            className="text-primary underline-offset-4 hover:underline"
-          >
-            重置筛选
-          </button>
+          <div className="flex items-center gap-3">
+            {view !== 'table' && effectiveSortBy !== 'default' && (
+              <button
+                type="button"
+                onClick={clearSort}
+                className="text-primary underline-offset-4 hover:underline"
+              >
+                {hasActiveFilters
+                  ? `按${SORT_FIELD_LABELS[effectiveSortBy]}${sortDir === 'asc' ? '升序' : '降序'} · 恢复默认`
+                  : '恢复默认排序'}
+              </button>
+            )}
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="text-primary underline-offset-4 hover:underline"
+              >
+                重置筛选
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -608,7 +717,7 @@ export function Dashboard() {
           className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive sm:mt-6"
         >
           <span>加载失败：{error}</span>
-          <Button variant="outline" size="sm" onClick={reconnect}>
+          <Button variant="outline" size="sm" onClick={retryLoad}>
             重试
           </Button>
         </div>
@@ -619,10 +728,11 @@ export function Dashboard() {
           <ServerTableLazy
             servers={filtered}
             onlineMap={onlineMap}
-            now={now}
-            sortBy={sortBy}
+            now={statusClock}
+            sortBy={effectiveSortBy}
             sortDir={sortDir}
             onSort={toggleSort}
+            showGroupTag={showGroupTag}
             showPrice={visibility.showPrice}
             showExpire={visibility.showExpire}
             showTraffic={visibility.showTraffic}
@@ -635,7 +745,8 @@ export function Dashboard() {
               key={server.id}
               server={server}
               online={onlineMap.get(server.id) ?? false}
-              now={now}
+              now={statusClock}
+              showGroupTag={showGroupTag}
               showPrice={visibility.showPrice}
               showExpire={visibility.showExpire}
               showValue={visibility.showValue}
@@ -650,8 +761,9 @@ export function Dashboard() {
         <ServerCardGridLazy
           servers={filtered}
           onlineMap={onlineMap}
-          now={now}
+          now={statusClock}
           variant={view === 'ring' ? 'ring' : 'grid'}
+          showGroupTag={showGroupTag}
           showPrice={visibility.showPrice}
           showExpire={visibility.showExpire}
           showValue={visibility.showValue}

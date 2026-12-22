@@ -1,5 +1,6 @@
 // 数值格式化工具。CF-Server-Monitor 的内存 / 磁盘单位为 MB，网络速率为 B/s。
 import { parseExpiryEndMs, parsePriceInfo } from './finance.ts'
+export { filterDisplayTags, parseServerTags } from './server-tags.ts'
 
 const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'] as const
 const SPEED_UNITS = ['B/s', 'KB/s', 'MB/s', 'GB/s', 'TB/s'] as const
@@ -326,27 +327,24 @@ export function formatTrafficPercent(percent: number): string {
   return `${percent.toFixed(1)}%`
 }
 
-// 默认分组 Default 作为未分类占位值隐藏，仅把自定义分组当作轻量标签展示
-export function formatGroupTag(group?: string | null): string | null {
+export function normalizeServerGroup(group?: string | null): string {
   const label = group?.trim()
-  if (!label || label.toLowerCase() === 'default') return null
+  if (!label || label.toLowerCase() === 'default') return 'Default'
   return label
 }
 
-export function normalizeServerGroup(group?: string | null): string {
-  const label = group?.trim()
-  return label || 'Default'
+// 默认分组 Default 作为未分类占位值隐藏，仅把自定义分组当作轻量标签展示
+export function formatGroupTag(group?: string | null): string | null {
+  const normalized = normalizeServerGroup(group)
+  return normalized === 'Default' ? null : normalized
 }
 
-export function parseServerTags(tags?: string | null): string[] {
-  if (!tags) return []
-  const seen = new Set<string>()
-  const result: string[] = []
-  for (const raw of tags.split(/[,，;；]/)) {
-    const tag = raw.trim()
-    if (!tag || seen.has(tag)) continue
-    seen.add(tag)
-    result.push(tag)
-  }
-  return result
+export function normalizeRegionCode(region?: string | null): string {
+  return (region ?? '').trim().toUpperCase()
+}
+
+export function formatLossPercent(loss: number): string {
+  if (!Number.isFinite(loss) || loss <= 0) return '0%'
+  if (loss < 0.1) return '<0.1%'
+  return loss % 1 === 0 ? `${loss}%` : `${loss.toFixed(1)}%`
 }

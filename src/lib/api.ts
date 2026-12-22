@@ -1,4 +1,5 @@
 import {
+  normalizeConfig,
   normalizeHistoryPoints,
   normalizeServer,
   normalizeServersResponse,
@@ -228,8 +229,8 @@ async function getJson<T>(
   throw lastError ?? new Error(`GET ${path} failed`)
 }
 
-export const fetchConfig = (options?: FetchOptions) =>
-  getJson<ApiConfig>('/api/config', options)
+export const fetchConfig = async (options?: FetchOptions) =>
+  normalizeConfig(await getJson<ApiConfig>('/api/config', options))
 
 export const fetchServers = async (options?: FetchOptions) =>
   normalizeServersResponse(await getJson<ServersResponse>('/api/servers', options))

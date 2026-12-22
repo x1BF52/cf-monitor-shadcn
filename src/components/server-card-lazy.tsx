@@ -14,6 +14,7 @@ export function ServerCardGridLazy({
   onlineMap,
   now,
   variant,
+  showGroupTag = true,
   showPrice,
   showExpire,
   showValue,
@@ -28,6 +29,7 @@ export function ServerCardGridLazy({
   onlineMap: Map<string, boolean>
   now: number
   variant: 'grid' | 'ring'
+  showGroupTag?: boolean
   showPrice: boolean
   showExpire: boolean
   showValue: boolean
@@ -58,6 +60,7 @@ export function ServerCardGridLazy({
             online={onlineMap.get(server.id) ?? false}
             now={now}
             variant={variant}
+            showGroupTag={showGroupTag}
             showPrice={showPrice}
             showExpire={showExpire}
             showValue={showValue}

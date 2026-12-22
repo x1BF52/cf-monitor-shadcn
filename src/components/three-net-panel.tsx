@@ -2,6 +2,7 @@ import * as React from 'react'
 import { createPortal } from 'react-dom'
 
 import { PingSparkline } from '@/components/ping-sparkline'
+import { formatLossPercent } from '@/lib/format'
 import type { PingStyle } from '@/lib/preferences'
 import {
   buildServerCarriers,
@@ -168,7 +169,7 @@ function ThreeNetPanelBase({
                     LOSS_TEXT_CLASS[lossLevel(c.loss)]
                   )}
                 >
-                  {c.loss}%
+                  {formatLossPercent(c.loss)}
                 </div>
               )}
             </div>
@@ -215,7 +216,7 @@ function ThreeNetPanelBase({
                 <span className="flex shrink-0 items-baseline gap-1.5 tabular-nums">
                   {c.loss !== null && c.loss > 0 && (
                     <span className={cn('text-[10px] font-medium', lossCls)}>
-                      {c.loss % 1 === 0 ? c.loss : c.loss.toFixed(1)}%
+                      {formatLossPercent(c.loss)}
                     </span>
                   )}
                   <span className={cn('text-[11px] font-medium', pingCls)}>

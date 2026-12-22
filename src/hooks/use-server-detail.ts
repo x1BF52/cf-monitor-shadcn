@@ -1,16 +1,13 @@
 import * as React from 'react'
 
-import {
-  useMonitorSocket,
-  type ConnectionState,
-} from '@/hooks/use-monitor-socket'
+import { useMonitorSocket } from '@/hooks/use-monitor-socket'
 import {
   fetchHistory,
   fetchServer,
   isAuthError,
   isForbiddenError,
 } from '@/lib/api'
-import { sampleToHistoryPoint } from '@/lib/protocol'
+import { mergeHistoryPoints, sampleToHistoryPoint } from '@/lib/protocol'
 import {
   applySampleIfNewer,
   mergeServerSnapshot,
@@ -34,6 +31,13 @@ interface UseServerDetailOptions {
   onForbiddenError?: () => void
 }
 
+// 恢复前台时根据时间窗口决定历史快照新鲜度，避免切标签页高频重复读 D1
+function historyFreshnessMs(hours: number): number {
+  if (hours <= 1) return 30_000
+  if (hours <= 24) return 120_000
+  return 300_000
+}
+
 // 注意：调用方应按 `key={id}` 挂载详情内容组件，让节点切换自然创建全新状态，
 // 避免在 effect 中同步重置 state 触发重复历史请求。
 export function useServerDetail(
@@ -49,7 +53,6 @@ export function useServerDetail(
   const [server, setServer] = React.useState<Server | null>(null)
   const [serverLoading, setServerLoading] = React.useState(true)
   const [serverError, setServerError] = React.useState<string | null>(null)
-  const [serverReloadTick, setServerReloadTick] = React.useState(0)
 
   const [hours, setHours] = React.useState(initialHours)
   const [historyReloadTick, setHistoryReloadTick] = React.useState(0)
@@ -63,9 +66,17 @@ export function useServerDetail(
   })
 
   const serverSeqRef = React.useRef(0)
+  const serverAbortRef = React.useRef<AbortController | null>(null)
   const historySeqRef = React.useRef(0)
+  const historyAbortRef = React.useRef<AbortController | null>(null)
   const hoursRef = React.useRef(hours)
   const historyTickRef = React.useRef(historyReloadTick)
+  const historyMetaRef = React.useRef<{
+    key: string
+    fetchedAt: number | null
+    error: string | null
+  }>({ key: '', fetchedAt: null, error: null })
+  const hasServerRef = React.useRef(false)
   // 若 WS 首包比 HTTP 快照更早到达，暂存并在 HTTP 返回后立即合并，避免首包丢失
   const pendingSamplesRef = React.useRef<Sample[]>([])
   const onAuthErrorRef = React.useRef(onAuthError)
@@ -80,6 +91,18 @@ export function useServerDetail(
   }, [historyReloadTick])
 
   React.useEffect(() => {
+    historyMetaRef.current = {
+      key: historyState.key,
+      fetchedAt: historyState.fetchedAt,
+      error: historyState.error,
+    }
+  }, [historyState.key, historyState.fetchedAt, historyState.error])
+
+  React.useEffect(() => {
+    hasServerRef.current = server !== null
+  }, [server])
+
+  React.useEffect(() => {
     onAuthErrorRef.current = onAuthError
   }, [onAuthError])
 
@@ -87,108 +110,180 @@ export function useServerDetail(
     onForbiddenErrorRef.current = onForbiddenError
   }, [onForbiddenError])
 
-  // 拉取节点详情（仅在异步响应后更新状态，避免 effect 内同步 setState）
-  React.useEffect(() => {
-    if (!enabled) return
-    const controller = new AbortController()
-    const seq = ++serverSeqRef.current
-    fetchServer(id, { signal: controller.signal })
-      .then((data) => {
-        if (seq !== serverSeqRef.current || controller.signal.aborted) return
-        setServer((prev) => {
-          let next =
-            prev && prev.id === data.id ? mergeServerSnapshot(prev, data) : data
-          if (pendingSamplesRef.current.length > 0) {
-            for (const sample of pendingSamplesRef.current) {
+  const loadServerSnapshot = React.useCallback(
+    (options: { silent?: boolean } = {}) => {
+      const { silent = false } = options
+      serverAbortRef.current?.abort()
+      const controller = new AbortController()
+      serverAbortRef.current = controller
+      const seq = ++serverSeqRef.current
+
+      fetchServer(id, { signal: controller.signal })
+        .then((data) => {
+          if (seq !== serverSeqRef.current || controller.signal.aborted) return
+          // 在状态更新器外部取出缓存样本，确保 updater 纯净且可重放
+          const pending =
+            pendingSamplesRef.current.length > 0
+              ? pendingSamplesRef.current.splice(0)
+              : []
+          setServer((prev) => {
+            let next =
+              prev && prev.id === data.id
+                ? mergeServerSnapshot(prev, data)
+                : data
+            for (const sample of pending) {
               const applied = applySampleIfNewer(next, sample)
               if (applied.changed) next = applied.server
             }
-            pendingSamplesRef.current = []
-          }
-          return next
+            return next
+          })
+          setServerError(null)
         })
-        setServerError(null)
-      })
-      .catch((err: unknown) => {
-        if (
-          seq !== serverSeqRef.current ||
-          controller.signal.aborted ||
-          (err instanceof Error && err.name === 'AbortError')
-        ) {
-          return
-        }
-        if (isAuthError(err)) {
-          onAuthErrorRef.current?.()
-          return
-        }
-        if (isForbiddenError(err)) {
-          onForbiddenErrorRef.current?.()
-          return
-        }
-        setServerError(err instanceof Error ? err.message : String(err))
-      })
-      .finally(() => {
-        if (seq === serverSeqRef.current && !controller.signal.aborted) {
-          setServerLoading(false)
-        }
-      })
+        .catch((err: unknown) => {
+          if (
+            seq !== serverSeqRef.current ||
+            controller.signal.aborted ||
+            (err instanceof Error && err.name === 'AbortError')
+          ) {
+            return
+          }
+          if (isAuthError(err)) {
+            onAuthErrorRef.current?.()
+            return
+          }
+          if (isForbiddenError(err)) {
+            onForbiddenErrorRef.current?.()
+            return
+          }
+          if (!silent || !hasServerRef.current) {
+            setServerError(err instanceof Error ? err.message : String(err))
+          }
+        })
+        .finally(() => {
+          if (seq === serverSeqRef.current && !controller.signal.aborted) {
+            setServerLoading(false)
+          }
+        })
+    },
+    [id]
+  )
 
-    return () => {
-      serverSeqRef.current += 1
-      controller.abort()
-    }
-  }, [id, enabled, serverReloadTick])
+  const loadHistorySnapshot = React.useCallback(
+    (
+      targetHours: number,
+      options: { silent?: boolean; force?: boolean; tick?: number } = {}
+    ) => {
+      const { silent = false, force = false } = options
+      const targetKey = `${id}:${targetHours}`
+      const targetTick = options.tick ?? historyTickRef.current
+      const meta = historyMetaRef.current
 
-  // 拉取历史曲线数据（以 requestKey + tick 派生加载态，切换范围无重复请求）
+      if (
+        !force &&
+        meta.key === targetKey &&
+        !meta.error &&
+        meta.fetchedAt !== null &&
+        Date.now() - meta.fetchedAt < historyFreshnessMs(targetHours)
+      ) {
+        return
+      }
+
+      historyAbortRef.current?.abort()
+      const controller = new AbortController()
+      historyAbortRef.current = controller
+      const seq = ++historySeqRef.current
+
+      fetchHistory(id, targetHours, { signal: controller.signal })
+        .then((rows) => {
+          if (seq !== historySeqRef.current || controller.signal.aborted) return
+          const httpRows = Array.isArray(rows) ? rows : []
+          const fetchedAt = Date.now()
+          setHistoryState((prev) => {
+            // 若 HTTP 请求期间 WS 已追加更新的实时点，按时间戳合并保留，绝不回滚覆盖
+            let merged = httpRows
+            if (
+              prev.key === targetKey &&
+              !prev.error &&
+              prev.data.length > 0 &&
+              targetHours <= 24
+            ) {
+              const latestHttpTs = httpRows.reduce(
+                (max, row) => (row.timestamp > max ? row.timestamp : max),
+                Number.NEGATIVE_INFINITY
+              )
+              const newerWsPoints = prev.data.filter(
+                (pt) => pt.timestamp >= latestHttpTs
+              )
+              if (newerWsPoints.length > 0) {
+                merged = mergeHistoryPoints(
+                  httpRows,
+                  newerWsPoints,
+                  targetHours * 3_600_000
+                )
+              }
+            }
+            return {
+              key: targetKey,
+              tick: targetTick,
+              data: merged,
+              fetchedAt,
+              error: null,
+            }
+          })
+        })
+        .catch((err: unknown) => {
+          if (
+            seq !== historySeqRef.current ||
+            controller.signal.aborted ||
+            (err instanceof Error && err.name === 'AbortError')
+          ) {
+            return
+          }
+          if (isAuthError(err)) {
+            onAuthErrorRef.current?.()
+            return
+          }
+          if (isForbiddenError(err)) {
+            onForbiddenErrorRef.current?.()
+            return
+          }
+          if (!silent || meta.key !== targetKey) {
+            setHistoryState({
+              key: targetKey,
+              tick: targetTick,
+              data: [],
+              fetchedAt: null,
+              error: err instanceof Error ? err.message : String(err),
+            })
+          }
+        })
+    },
+    [id]
+  )
+
+  // 首次加载节点详情
   React.useEffect(() => {
     if (!enabled) return
-    const controller = new AbortController()
-    const seq = ++historySeqRef.current
-    const targetKey = `${id}:${hours}`
-    const targetTick = historyReloadTick
+    loadServerSnapshot({ silent: false })
+    return () => {
+      serverSeqRef.current += 1
+      serverAbortRef.current?.abort()
+    }
+  }, [enabled, loadServerSnapshot])
 
-    fetchHistory(id, hours, { signal: controller.signal })
-      .then((rows) => {
-        if (seq === historySeqRef.current && !controller.signal.aborted) {
-          setHistoryState({
-            key: targetKey,
-            tick: targetTick,
-            data: Array.isArray(rows) ? rows : [],
-            fetchedAt: Date.now(),
-            error: null,
-          })
-        }
-      })
-      .catch((err: unknown) => {
-        if (
-          seq !== historySeqRef.current ||
-          controller.signal.aborted ||
-          (err instanceof Error && err.name === 'AbortError')
-        ) {
-          return
-        }
-        if (isAuthError(err)) {
-          onAuthErrorRef.current?.()
-          return
-        }
-        if (isForbiddenError(err)) {
-          onForbiddenErrorRef.current?.()
-          return
-        }
-        setHistoryState((prev) => ({
-          key: targetKey,
-          tick: targetTick,
-          data: prev.key === targetKey ? prev.data : [],
-          fetchedAt: prev.key === targetKey ? prev.fetchedAt : null,
-          error: err instanceof Error ? err.message : String(err),
-        }))
-      })
-
+  // 首次或切换时间窗口/手动刷新时拉取历史曲线
+  React.useEffect(() => {
+    if (!enabled) return
+    loadHistorySnapshot(hours, {
+      silent: false,
+      force: true,
+      tick: historyReloadTick,
+    })
     return () => {
       historySeqRef.current += 1
-      controller.abort()
+      historyAbortRef.current?.abort()
     }
-  }, [id, hours, enabled, historyReloadTick])
+  }, [enabled, hours, historyReloadTick, loadHistorySnapshot])
 
   const handleFlush = React.useCallback(
     (batches: WsBatchUpdate[]) => {
@@ -199,26 +294,27 @@ export function useServerDetail(
       )
       if (relevantSamples.length === 0) return
 
-      setServer((prev) => {
-        if (!prev) {
-          // HTTP 快照尚未返回，先缓存最新 20 条样本，待快照返回后补齐
-          pendingSamplesRef.current = [
-            ...pendingSamplesRef.current,
-            ...relevantSamples,
-          ].slice(-20)
-          return prev
-        }
-        let next = prev
-        let changed = false
-        for (const sample of relevantSamples) {
-          const applied = applySampleIfNewer(next, sample)
-          if (applied.changed) {
-            next = applied.server
-            changed = true
+      if (!hasServerRef.current) {
+        // HTTP 快照尚未返回，先在 updater 外缓存最新 20 条样本，待快照返回后补齐
+        pendingSamplesRef.current = [
+          ...pendingSamplesRef.current,
+          ...relevantSamples,
+        ].slice(-20)
+      } else {
+        setServer((prev) => {
+          if (!prev) return prev
+          let next = prev
+          let changed = false
+          for (const sample of relevantSamples) {
+            const applied = applySampleIfNewer(next, sample)
+            if (applied.changed) {
+              next = applied.server
+              changed = true
+            }
           }
-        }
-        return changed ? next : prev
-      })
+          return changed ? next : prev
+        })
+      }
 
       // 短/中时间窗口（<= 24h）将实时样本平滑追加到历史曲线，盯盘无需手动刷新
       const currentHours = hoursRef.current
@@ -243,23 +339,9 @@ export function useServerDetail(
           const windowMs = currentHours * 3_600_000
           setHistoryState((prev) => {
             if (prev.key !== targetKey || prev.error) return prev
-            const latestNewTs = Math.max(...addedPoints.map((p) => p.timestamp))
-            const cutoff = latestNewTs - windowMs
-            const byTs = new Map<number, HistoryPoint>()
-            for (const row of prev.data) {
-              if (row.timestamp >= cutoff) byTs.set(row.timestamp, row)
-            }
-            for (const pt of addedPoints) {
-              if (pt.timestamp >= cutoff) {
-                const existing = byTs.get(pt.timestamp)
-                byTs.set(pt.timestamp, existing ? { ...existing, ...pt } : pt)
-              }
-            }
             return {
               ...prev,
-              data: Array.from(byTs.values()).sort(
-                (a, b) => a.timestamp - b.timestamp
-              ),
+              data: mergeHistoryPoints(prev.data, addedPoints, windowMs),
               fetchedAt: Date.now(),
             }
           })
@@ -270,41 +352,11 @@ export function useServerDetail(
   )
 
   const handleResume = React.useCallback(() => {
-    const seqS = ++serverSeqRef.current
-    fetchServer(id)
-      .then((data) => {
-        if (seqS === serverSeqRef.current) {
-          setServer((prev) =>
-            prev && prev.id === data.id ? mergeServerSnapshot(prev, data) : data
-          )
-          setServerError(null)
-        }
-      })
-      .catch((err: unknown) => {
-        if (isAuthError(err)) onAuthErrorRef.current?.()
-        else if (isForbiddenError(err)) onForbiddenErrorRef.current?.()
-      })
+    loadServerSnapshot({ silent: true })
+    loadHistorySnapshot(hoursRef.current, { silent: true, force: false })
+  }, [loadServerSnapshot, loadHistorySnapshot])
 
-    const currentHours = hoursRef.current
-    const currentKey = `${id}:${currentHours}`
-    const currentTick = historyTickRef.current
-    const seqH = ++historySeqRef.current
-    fetchHistory(id, currentHours)
-      .then((rows) => {
-        if (seqH === historySeqRef.current) {
-          setHistoryState({
-            key: currentKey,
-            tick: currentTick,
-            data: Array.isArray(rows) ? rows : [],
-            fetchedAt: Date.now(),
-            error: null,
-          })
-        }
-      })
-      .catch(() => undefined)
-  }, [id])
-
-  const { connection, reconnect } = useMonitorSocket({
+  const { connection, pausedAt, reconnect } = useMonitorSocket({
     path: `/api/ws?subscribe=${encodeURIComponent(id)}`,
     enabled,
     timeoutMinutes: wsTimeoutMinutes,
@@ -321,8 +373,9 @@ export function useServerDetail(
 
   const retryServer = React.useCallback(() => {
     setServerLoading(true)
-    setServerReloadTick((n) => n + 1)
-  }, [])
+    setServerError(null)
+    loadServerSnapshot({ silent: false })
+  }, [loadServerSnapshot])
 
   const retryHistory = React.useCallback(() => {
     setHistoryReloadTick((n) => n + 1)
@@ -338,7 +391,8 @@ export function useServerDetail(
     historyFetchedAt,
     hours,
     setHours,
-    connection: connection as ConnectionState,
+    connection,
+    pausedAt,
     reconnect,
     retryServer,
     retryHistory,

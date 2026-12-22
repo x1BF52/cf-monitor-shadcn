@@ -3,6 +3,8 @@ import { describe, it } from 'node:test'
 
 import {
   applyLatestReportUpdates,
+  mergeHistoryPoints,
+  normalizeConfig,
   normalizeHistoryPoints,
   normalizeServer,
   normalizeServersResponse,
@@ -177,11 +179,60 @@ describe('protocol normalization, 8-probe model & access gate', () => {
       'ready'
     )
 
-    const pt = sampleToHistoryPoint(1_700_000_000_000, { cpu: 15, ping_node_1: 30 })
+    const pt = sampleToHistoryPoint(1_700_000_000_000, {
+      cpu: 15,
+      ping_node_1: null,
+      ping_node_2: false,
+    })
     assert.equal(pt?.timestamp, 1_700_000_000_000)
     assert.equal(pt?.cpu, 15)
-    assert.equal(pt?.ping_node_1, 30)
+    assert.equal(pt?.ping_node_1, null)
+    assert.equal(pt?.ping_node_2, false)
+    assert.equal('ram_used' in (pt ?? {}), false)
     assert.equal(sampleToHistoryPoint(0, { cpu: 15 }), null)
     assert.equal(sampleToHistoryPoint(1_700_000_000_000, {}), null)
+
+    // 合并历史点：同时间戳字段级合并绝不抹掉已有字段，且支持顺序快路径与窗口裁剪
+    const merged = mergeHistoryPoints(
+      [
+        { timestamp: 1000, cpu: 10, ram_used: 512 },
+        { timestamp: 2000, cpu: 20, ram_used: 1024 },
+      ],
+      [
+        { timestamp: 2000, cpu: 25 },
+        { timestamp: 3000, cpu: 30, ram_used: 1536 },
+      ],
+      1500
+    )
+    assert.deepEqual(merged, [
+      { timestamp: 2000, cpu: 25, ram_used: 1024 },
+      { timestamp: 3000, cpu: 30, ram_used: 1536 },
+    ])
+
+    // 非法原始数值会被清理，避免 ...raw 透传进算术运算产生字符串拼接
+    const cleaned = normalizeServer({
+      id: 'bad-num',
+      name: 'BadNum',
+      net_rx: 'oops',
+      cpu: 'NaN',
+      cpu_cores: 'invalid',
+    } as unknown as Server)
+    assert.equal(cleaned.net_rx, undefined)
+    assert.equal(cleaned.cpu, undefined)
+    assert.equal(cleaned.cpu_cores, undefined)
+
+    // /api/config D1 字符串/数字布尔归一化
+    const normCfg = normalizeConfig({
+      ...baseCfg,
+      is_public: '0' as unknown as boolean,
+      authorization: 0 as unknown as boolean,
+      turnstile_enabled: '1' as unknown as boolean,
+      frontend_ws_timeout_minutes: '15' as unknown as number,
+    })
+    assert.equal(normCfg.is_public, false)
+    assert.equal(normCfg.authorization, false)
+    assert.equal(normCfg.turnstile_enabled, true)
+    assert.equal(normCfg.frontend_ws_timeout_minutes, 15)
+    assert.equal(resolveAccessState(normCfg, false), 'login-required')
   })
 })

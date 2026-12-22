@@ -26,6 +26,11 @@ interface UseServersOptions {
   onForbiddenError?: () => void
 }
 
+interface ServersSnapshotState {
+  servers: Server[]
+  lastSyncAt: number | null
+}
+
 export function useServers({
   wsTimeoutMinutes = 0,
   enabled = true,
@@ -33,7 +38,10 @@ export function useServers({
   onAuthError,
   onForbiddenError,
 }: UseServersOptions = {}) {
-  const [servers, setServers] = React.useState<Server[]>([])
+  const [snapshot, setSnapshot] = React.useState<ServersSnapshotState>({
+    servers: [],
+    lastSyncAt: null,
+  })
   const [stats, setStats] = React.useState<ServersStats | null>(null)
   const [sysConfig, setSysConfig] = React.useState<SysConfig | undefined>()
   const [regionStats, setRegionStats] = React.useState<Record<string, number>>(
@@ -41,7 +49,6 @@ export function useServers({
   )
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
-  const [lastSyncAt, setLastSyncAt] = React.useState<number | null>(null)
 
   const serversRef = React.useRef<Server[]>([])
   const loadSeqRef = React.useRef(0)
@@ -63,8 +70,8 @@ export function useServers({
   }, [onForbiddenError])
 
   React.useEffect(() => {
-    serversRef.current = servers
-  }, [servers])
+    serversRef.current = snapshot.servers
+  }, [snapshot.servers])
 
   const load = React.useCallback(async () => {
     loadAbortRef.current?.abort()
@@ -76,46 +83,59 @@ export function useServers({
     if (seq !== loadSeqRef.current || controller.signal.aborted) {
       return data
     }
-    setServers((prev) => mergeServerListSnapshot(prev, data.servers))
+    const now = Date.now()
+    setSnapshot((prev) => ({
+      servers: mergeServerListSnapshot(prev.servers, data.servers),
+      lastSyncAt: now,
+    }))
     setStats(data.stats)
     setSysConfig(data.sysConfig)
     onSysConfigRef.current?.(data.sysConfig)
     setRegionStats(data.regionStats || {})
     setError(null)
-    setLastSyncAt(Date.now())
     return data
   }, [])
 
+  const runLoad = React.useCallback(
+    (reportErrorOnNonEmpty: boolean) => {
+      const seqBefore = loadSeqRef.current
+      return load()
+        .catch((e: unknown) => {
+          if (e instanceof Error && e.name === 'AbortError') return
+          if (isAuthError(e)) {
+            onAuthErrorRef.current?.()
+            return
+          }
+          if (isForbiddenError(e)) {
+            onForbiddenErrorRef.current?.()
+            return
+          }
+          if (reportErrorOnNonEmpty || serversRef.current.length === 0) {
+            setError(e instanceof Error ? e.message : String(e))
+          }
+        })
+        .finally(() => {
+          if (loadSeqRef.current === seqBefore + 1) {
+            setLoading(false)
+          }
+        })
+    },
+    [load]
+  )
+
   React.useEffect(() => {
     if (!enabled) return
-    let cancelled = false
-    load()
-      .catch((e: unknown) => {
-        if (cancelled || (e instanceof Error && e.name === 'AbortError')) return
-        if (isAuthError(e)) {
-          onAuthErrorRef.current?.()
-          return
-        }
-        if (isForbiddenError(e)) {
-          onForbiddenErrorRef.current?.()
-          return
-        }
-        setError(e instanceof Error ? e.message : String(e))
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
-      })
+    void runLoad(false)
     return () => {
-      cancelled = true
+      loadSeqRef.current += 1
       loadAbortRef.current?.abort()
     }
-  }, [enabled, load])
+  }, [enabled, runLoad])
 
   const handleFlush = React.useCallback((batches: WsBatchUpdate[]) => {
     const now = Date.now()
-    let anyApplied = false
-    setServers((prev) => {
-      const map = new Map(prev.map((s) => [s.id, s]))
+    setSnapshot((prev) => {
+      const map = new Map(prev.servers.map((s) => [s.id, s]))
       let changed = false
       for (const msg of batches) {
         for (const update of msg.updates) {
@@ -127,24 +147,27 @@ export function useServers({
             if (applied.changed) {
               map.set(update.serverId, applied.server)
               changed = true
-              anyApplied = true
             }
           }
         }
       }
-      return changed ? prev.map((s) => map.get(s.id) ?? s) : prev
+      if (!changed) return prev
+      return {
+        servers: prev.servers.map((s) => map.get(s.id) ?? s),
+        lastSyncAt: now,
+      }
     })
-    if (anyApplied) {
-      setLastSyncAt(now)
-    }
   }, [])
 
   const handleResume = React.useCallback(() => {
-    load().catch((e: unknown) => {
-      if (isAuthError(e)) onAuthErrorRef.current?.()
-      else if (isForbiddenError(e)) onForbiddenErrorRef.current?.()
-    })
-  }, [load])
+    void runLoad(false)
+  }, [runLoad])
+
+  const retryLoad = React.useCallback(() => {
+    setLoading(true)
+    setError(null)
+    void runLoad(true)
+  }, [runLoad])
 
   const buildSubscribePayload = React.useCallback(() => {
     const ids = serversRef.current.map((s) => s.id)
@@ -152,9 +175,9 @@ export function useServers({
     return { type: 'subscribe', scope: 'all', ids }
   }, [])
 
-  const { connection, reconnect } = useMonitorSocket({
+  const { connection, pausedAt, reconnect } = useMonitorSocket({
     path: '/api/ws?subscribe=all',
-    enabled: enabled && servers.length > 0,
+    enabled: enabled && snapshot.servers.length > 0,
     timeoutMinutes: wsTimeoutMinutes,
     buildSubscribePayload,
     onFlush: handleFlush,
@@ -162,15 +185,17 @@ export function useServers({
   })
 
   return {
-    servers,
+    servers: snapshot.servers,
     stats,
     sysConfig,
     regionStats,
     loading: enabled ? loading : false,
     error,
     connection,
-    lastSyncAt,
+    pausedAt,
+    lastSyncAt: snapshot.lastSyncAt,
     reload: load,
+    retryLoad,
     reconnect,
   }
 }

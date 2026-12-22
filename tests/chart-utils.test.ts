@@ -8,12 +8,16 @@ import {
   formatSpeedAxis,
   insertGapBreaksWithThreshold,
 } from '../src/lib/chart-utils.ts'
+import { isFreeServer } from '../src/lib/finance.ts'
 import {
+  filterDisplayTags,
   formatGpuInfo,
   formatGroupTag,
+  formatLossPercent,
   formatSpeedCompact,
   getUsageTone,
   isFlagEnabled,
+  normalizeRegionCode,
   normalizeServerGroup,
   parseBootTimeMs,
   parseServerTags,
@@ -132,14 +136,28 @@ describe('chart-utils & format regressions', () => {
     assert.equal(formatGroupTag('   '), null)
     assert.equal(formatGroupTag('Default'), null)
     assert.equal(formatGroupTag(' default '), null)
+    assert.equal(formatGroupTag('DEFAULT'), null)
     assert.equal(formatGroupTag(' 自用 '), '自用')
     assert.equal(normalizeServerGroup(''), 'Default')
+    assert.equal(normalizeServerGroup(' default '), 'Default')
+    assert.equal(normalizeServerGroup('DEFAULT'), 'Default')
     assert.equal(normalizeServerGroup('  hi '), 'hi')
+    assert.equal(normalizeRegionCode(' hk '), 'HK')
+    assert.equal(formatLossPercent(0), '0%')
+    assert.equal(formatLossPercent(0.01), '<0.1%')
+    assert.equal(formatLossPercent(0.5), '0.5%')
+    assert.equal(formatLossPercent(12), '12%')
     assert.deepEqual(parseServerTags('pay as you go, CN2，pay as you go;解锁'), [
       'pay as you go',
       'CN2',
       '解锁',
     ])
     assert.deepEqual(parseServerTags(''), [])
+    assert.equal(isFreeServer({ tags: '香港，白嫖中' }), true)
+    assert.equal(isFreeServer({ tags: '香港;白嫖中' }), true)
+    assert.equal(isFreeServer({ tags: '香港,自用' }), false)
+    assert.deepEqual(filterDisplayTags(['hi', 'pay as you go', 'HI'], 'hi'), [
+      'pay as you go',
+    ])
   })
 })

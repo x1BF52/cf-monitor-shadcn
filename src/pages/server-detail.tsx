@@ -31,6 +31,7 @@ import {
   formatBytes,
   formatExpiry,
   formatGpuInfo,
+  formatLossPercent,
   formatMB,
   formatPrice,
   formatSpeed,
@@ -126,7 +127,9 @@ function DetailRow({
         )}
       >
         {icon}
-        <span className="min-w-0 break-words">{value}</span>
+        <span className="min-w-0 break-words [overflow-wrap:anywhere]">
+          {value}
+        </span>
       </span>
     </div>
   )
@@ -172,6 +175,7 @@ function ServerDetailContent({ id }: { id: string }) {
     hours,
     setHours,
     connection,
+    pausedAt,
     reconnect,
     retryServer,
     retryHistory,
@@ -192,8 +196,8 @@ function ServerDetailContent({ id }: { id: string }) {
     }
   }, [location.state, navigate])
 
-  const statusClock =
-    connection === 'paused' && server?.last_updated ? server.last_updated : now
+  // 暂停连接时冻结用户观察时钟（而非使用节点自身 last_updated），确保离线节点暂停后依然保持离线
+  const statusClock = pausedAt ?? now
   const online = server ? isOnline(server, statusClock) : false
   const expectedIntervalMs =
     server?.report_interval && server.report_interval > 0
@@ -204,13 +208,16 @@ function ServerDetailContent({ id }: { id: string }) {
     if (historyLoading || historyError) {
       return { status: 'insufficient' as const, outages: [] }
     }
-    const anchorNow = historyFetchedAt ?? now
+    const anchorNow = statusClock
     const windowStart = anchorNow - hours * 3_600_000
-    const serverCreated = server?.timestamp ?? 0
-    const from = Math.min(Math.max(serverCreated, windowStart), anchorNow)
-    return analyzeOutages(history, from, anchorNow, {
+    // 浏览器自身 WS 断连时限制统计末端为历史快照时间，避免把本地失联误判为节点持续断线
+    const snapshotEnd =
+      connection === 'disconnected' && historyFetchedAt
+        ? historyFetchedAt
+        : undefined
+    return analyzeOutages(history, windowStart, anchorNow, {
       isLiveOnline: online,
-      snapshotEnd: historyFetchedAt ?? undefined,
+      snapshotEnd,
       expectedIntervalMs,
     })
   }, [
@@ -219,9 +226,9 @@ function ServerDetailContent({ id }: { id: string }) {
     historyError,
     historyFetchedAt,
     hours,
-    now,
+    statusClock,
+    connection,
     online,
-    server?.timestamp,
     expectedIntervalMs,
   ])
 
@@ -336,7 +343,7 @@ function ServerDetailContent({ id }: { id: string }) {
   const hasExpire = Boolean(visibility.showExpire && server.expire_date?.trim())
   const hasBillingLeft =
     hasPrice || (visibility.showValue && remainingValue > 0) || hasExpire
-  const hasBillingInfo = hasBillingLeft || visibility.showTraffic || tags.length > 0
+  const hasBillingInfo = hasBillingLeft || visibility.showTraffic
 
   const hasDiskIo =
     server.disk != null &&
@@ -355,10 +362,16 @@ function ServerDetailContent({ id }: { id: string }) {
           : ''
   const gpuText = formatGpuInfo(server.gpu_info)
 
+  // 离线节点运行时长冻结至最后上报时间，避免断线后仍持续增长造成在线错觉
+  const uptimeClock =
+    online ? statusClock : server.last_updated || statusClock
+
   const subtitleParts = [
     server.region || null,
-    server.boot_time ? `运行 ${formatUptime(server.boot_time, now)}` : null,
-    `更新于 ${timeAgo(server.last_updated, now)}`,
+    server.boot_time
+      ? `${online ? '运行' : '离线前运行'} ${formatUptime(server.boot_time, uptimeClock)}`
+      : null,
+    `更新于 ${timeAgo(server.last_updated, statusClock)}`,
   ].filter((part): part is string => Boolean(part))
 
   return (
@@ -417,6 +430,15 @@ function ServerDetailContent({ id }: { id: string }) {
             </>
           )}
         </div>
+        {tags.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            {tags.map((tag) => (
+              <Badge key={tag} variant="secondary" className="text-[11px]">
+                {tag}
+              </Badge>
+            ))}
+          </div>
+        )}
       </section>
 
       <div className="space-y-4">
@@ -494,8 +516,8 @@ function ServerDetailContent({ id }: { id: string }) {
                 {ipProtocol && <DetailRow label="网络栈" value={ipProtocol} />}
                 {server.boot_time ? (
                   <DetailRow
-                    label="运行时长"
-                    value={formatUptime(server.boot_time, now)}
+                    label={online ? '运行时长' : '离线前运行'}
+                    value={formatUptime(server.boot_time, uptimeClock)}
                   />
                 ) : null}
                 {server.agent_version && (
@@ -515,12 +537,16 @@ function ServerDetailContent({ id }: { id: string }) {
                 <DetailRow
                   label="实时网速"
                   value={
-                    <span className="inline-flex flex-wrap justify-end gap-x-2.5">
-                      <span>↓ {formatSpeed(server.net_in_speed)}</span>
-                      <span className="text-muted-foreground">
-                        ↑ {formatSpeed(server.net_out_speed)}
+                    online ? (
+                      <span className="inline-flex flex-wrap justify-end gap-x-2.5">
+                        <span>↓ {formatSpeed(server.net_in_speed)}</span>
+                        <span className="text-muted-foreground">
+                          ↑ {formatSpeed(server.net_out_speed)}
+                        </span>
                       </span>
-                    </span>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )
                   }
                 />
                 <DetailRow
@@ -579,7 +605,7 @@ function ServerDetailContent({ id }: { id: string }) {
                                 : 'text-[var(--ping-warn-foreground)]'
                             )}
                           >
-                            {c.loss % 1 === 0 ? c.loss : c.loss.toFixed(1)}%
+                            {formatLossPercent(c.loss)}
                           </span>
                         )}
                         <span
@@ -761,7 +787,9 @@ function ServerDetailContent({ id }: { id: string }) {
                           expiry.tone === 'destructive'
                             ? expiry.text
                             : expiry.text === '永久'
-                              ? server.expire_date || '永久'
+                              ? server.expire_date
+                                ? `${server.expire_date}（永久）`
+                                : '永久'
                               : `${server.expire_date}（${expiry.text}）`
                         }
                         valueClassName={
@@ -827,20 +855,6 @@ function ServerDetailContent({ id }: { id: string }) {
                   </div>
                 )}
               </div>
-
-              {tags.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 border-t border-border/50 pt-3">
-                  {tags.map((tag) => (
-                    <Badge
-                      key={tag}
-                      variant="secondary"
-                      className="text-[11px]"
-                    >
-                      {tag}
-                    </Badge>
-                  ))}
-                </div>
-              )}
             </CardContent>
           </Card>
         )}

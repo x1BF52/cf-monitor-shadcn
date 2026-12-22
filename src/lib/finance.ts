@@ -1,5 +1,8 @@
 // 移植并增强自 CF-Server-Monitor 官方默认主题 src/frontend/utils/finance.js
 // 以人民币（CNY）为基准做汇率换算与「剩余价值」统计。
+import { isFreeServer } from './server-tags.ts'
+
+export { isFreeServer }
 
 export type ExchangeRates = Record<string, number>
 
@@ -383,13 +386,6 @@ export function parseExpiryEndMs(expireDate?: string): number | null {
   }
   const parsed = new Date(raw).getTime()
   return Number.isFinite(parsed) ? parsed : null
-}
-
-export function isFreeServer(server: { tags?: string }): boolean {
-  return String(server.tags || '')
-    .split(',')
-    .map((tag) => tag.trim())
-    .includes('白嫖中')
 }
 
 function serverPriceCNY(

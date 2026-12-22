@@ -10,8 +10,11 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { assetUrl } from '@/lib/api'
 import { formatCNY } from '@/lib/finance'
 import {
+  filterDisplayTags,
   formatBytes,
   formatExpiry,
+  formatGroupTag,
+  formatLossPercent,
   formatMB,
   formatPrice,
   formatSpeed,
@@ -93,10 +96,13 @@ function MiniUsageBar({ value, label }: { value: number; label: string }) {
   )
 }
 
+const MAX_COMPACT_TAGS = 3
+
 function ServerCardCompactBase({
   server,
   online,
   now,
+  showGroupTag = true,
   showPrice = true,
   showExpire = true,
   showValue = true,
@@ -108,6 +114,7 @@ function ServerCardCompactBase({
   server: Server
   online: boolean
   now: number
+  showGroupTag?: boolean
   showPrice?: boolean
   showExpire?: boolean
   showValue?: boolean
@@ -140,7 +147,7 @@ function ServerCardCompactBase({
               <span className="min-w-0 truncate text-sm font-medium text-muted-foreground">
                 {server.name}
               </span>
-              <ServerGroupTag group={server.server_group} />
+              {showGroupTag && <ServerGroupTag group={server.server_group} />}
             </div>
           </div>
           <span className="shrink-0 text-xs text-destructive/90 tabular-nums">
@@ -185,7 +192,10 @@ function ServerCardCompactBase({
     secondaryBilling.push(`余 ${formatCNY(remainingValue)}`)
   }
   const hasBillingLine = Boolean(urgentExpiry || secondaryBilling.length > 0)
-  const tags = parseServerTags(server.tags)
+  const visibleGroup = showGroupTag ? formatGroupTag(server.server_group) : null
+  const tags = filterDisplayTags(parseServerTags(server.tags), visibleGroup)
+  const visibleTags = tags.slice(0, MAX_COMPACT_TAGS)
+  const hiddenTagCount = Math.max(0, tags.length - visibleTags.length)
 
   const hasSubRow =
     showTraffic || carriers.length > 0 || Boolean(server.boot_time) || tags.length > 0
@@ -207,6 +217,7 @@ function ServerCardCompactBase({
               className="size-2 shrink-0 rounded-full bg-[var(--status-online-dot)]"
               aria-hidden="true"
             />
+            <span className="sr-only">在线</span>
             <MiniFlag region={server.region} />
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 items-center gap-1.5">
@@ -216,10 +227,12 @@ function ServerCardCompactBase({
                 >
                   {server.name}
                 </span>
-                <ServerGroupTag
-                  group={server.server_group}
-                  className="max-w-16"
-                />
+                {showGroupTag && (
+                  <ServerGroupTag
+                    group={server.server_group}
+                    className="max-w-16"
+                  />
+                )}
               </div>
               <div className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-muted-foreground tabular-nums">
                 {hasBillingLine ? (
@@ -344,7 +357,7 @@ function ServerCardCompactBase({
                   {carriers.map((c) => (
                     <div
                       key={c.key}
-                      className="flex items-baseline justify-between gap-1 sm:justify-start sm:gap-1.5"
+                      className="flex items-baseline justify-between gap-1.5"
                     >
                       <span className="truncate">{c.label}</span>
                       <span className="inline-flex shrink-0 items-baseline gap-1">
@@ -357,7 +370,7 @@ function ServerCardCompactBase({
                                 : 'text-[var(--ping-warn-foreground)]'
                             )}
                           >
-                            {c.loss % 1 === 0 ? c.loss : c.loss.toFixed(1)}%
+                            {formatLossPercent(c.loss)}
                           </span>
                         )}
                         <span
@@ -387,16 +400,24 @@ function ServerCardCompactBase({
               </div>
             )}
 
-            {tags.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                {tags.map((tag) => (
+            {visibleTags.length > 0 && (
+              <div
+                className="flex flex-wrap items-center gap-1 pt-0.5"
+                title={hiddenTagCount > 0 ? tags.join(' / ') : undefined}
+              >
+                {visibleTags.map((tag) => (
                   <span
                     key={tag}
-                    className="inline-flex items-center rounded bg-muted/70 px-1.5 py-0.5 text-[10px] font-medium leading-none text-muted-foreground"
+                    className="inline-flex max-w-28 items-center truncate rounded bg-muted/70 px-1.5 py-0.5 text-[10px] font-medium leading-none text-muted-foreground"
                   >
                     {tag}
                   </span>
                 ))}
+                {hiddenTagCount > 0 && (
+                  <span className="text-[10px] text-muted-foreground">
+                    +{hiddenTagCount}
+                  </span>
+                )}
               </div>
             )}
           </div>

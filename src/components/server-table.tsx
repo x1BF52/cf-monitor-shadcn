@@ -89,6 +89,7 @@ const ServerTableRow = React.memo(function ServerTableRow({
   server,
   online,
   now,
+  showGroupTag,
   showPrice,
   showExpire,
   showTraffic,
@@ -97,6 +98,7 @@ const ServerTableRow = React.memo(function ServerTableRow({
   server: Server
   online: boolean
   now: number
+  showGroupTag: boolean
   showPrice: boolean
   showExpire: boolean
   showTraffic: boolean
@@ -133,7 +135,7 @@ const ServerTableRow = React.memo(function ServerTableRow({
           >
             {server.name}
           </Link>
-          <ServerGroupTag group={server.server_group} />
+          {showGroupTag && <ServerGroupTag group={server.server_group} />}
         </div>
         {server.region && (
           <div className="truncate text-xs text-muted-foreground">
@@ -168,10 +170,18 @@ const ServerTableRow = React.memo(function ServerTableRow({
         </div>
       </TableCell>
       <TableCell className="text-right tabular-nums">
-        {formatSpeed(server.net_in_speed)}
+        {online ? (
+          formatSpeed(server.net_in_speed)
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        )}
       </TableCell>
       <TableCell className="text-right tabular-nums">
-        {formatSpeed(server.net_out_speed)}
+        {online ? (
+          formatSpeed(server.net_out_speed)
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        )}
       </TableCell>
       {showTraffic && (
         <TableCell className="text-right tabular-nums">
@@ -204,7 +214,11 @@ const ServerTableRow = React.memo(function ServerTableRow({
         </TableCell>
       )}
       <TableCell className="text-right tabular-nums">
-        {formatUptime(server.boot_time, now)}
+        {online
+          ? formatUptime(server.boot_time, now)
+          : server.last_updated
+            ? formatUptime(server.boot_time, server.last_updated)
+            : '—'}
       </TableCell>
     </TableRow>
   )
@@ -217,6 +231,7 @@ export function ServerTable({
   sortBy = 'default',
   sortDir = 'desc',
   onSort = () => undefined,
+  showGroupTag = true,
   showPrice = true,
   showExpire = true,
   showTraffic = true,
@@ -227,6 +242,7 @@ export function ServerTable({
   sortBy?: SortField
   sortDir?: SortDir
   onSort?: (field: SortableColumn) => void
+  showGroupTag?: boolean
   showPrice?: boolean
   showExpire?: boolean
   showTraffic?: boolean
@@ -340,6 +356,7 @@ export function ServerTable({
               server={server}
               online={onlineMap.get(server.id) ?? false}
               now={now}
+              showGroupTag={showGroupTag}
               showPrice={showPrice}
               showExpire={showExpire}
               showTraffic={showTraffic}

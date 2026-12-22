@@ -13,8 +13,10 @@ import { Separator } from '@/components/ui/separator'
 import { assetUrl } from '@/lib/api'
 import { formatCNY } from '@/lib/finance'
 import {
+  filterDisplayTags,
   formatBytes,
   formatExpiry,
+  formatGroupTag,
   formatMB,
   formatPrice,
   formatSpeed,
@@ -69,6 +71,7 @@ function ServerCardBase({
   server,
   online,
   now,
+  showGroupTag = true,
   showPrice = true,
   showExpire = true,
   showValue = true,
@@ -83,6 +86,7 @@ function ServerCardBase({
   server: Server
   online: boolean
   now: number
+  showGroupTag?: boolean
   showPrice?: boolean
   showExpire?: boolean
   showValue?: boolean
@@ -110,7 +114,8 @@ function ServerCardBase({
     : ''
   const hasPrice = Boolean(priceText && priceText !== '-')
   const hasExpire = Boolean(showExpire && expiry.text)
-  const tags = parseServerTags(server.tags)
+  const visibleGroup = showGroupTag ? formatGroupTag(server.server_group) : null
+  const tags = filterDisplayTags(parseServerTags(server.tags), visibleGroup)
 
   const showBilling = hasPrice || hasExpire
 
@@ -140,7 +145,7 @@ function ServerCardBase({
               >
                 {server.name}
               </div>
-              <ServerGroupTag group={server.server_group} />
+              {showGroupTag && <ServerGroupTag group={server.server_group} />}
             </div>
           </div>
           <Badge variant={online ? 'success' : 'destructive'}>

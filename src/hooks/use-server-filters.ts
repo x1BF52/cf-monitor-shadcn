@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { useSearchParams } from 'react-router-dom'
 
+import { normalizeRegionCode, normalizeServerGroup } from '@/lib/format'
 import {
   sortServers,
   type SortDir,
@@ -10,6 +11,18 @@ import {
 export { sortServers, type SortDir, type SortField }
 
 export type StatusFilter = 'all' | 'online' | 'offline'
+
+export const ALL_FILTER_TAB = '__all__'
+
+export function encodeFilterTab(prefix: 'g' | 'r', value: string | null): string {
+  return value === null ? ALL_FILTER_TAB : `${prefix}:${value}`
+}
+
+export function decodeFilterTab(prefix: 'g' | 'r', tab: string): string | null {
+  if (!tab || tab === ALL_FILTER_TAB) return null
+  const expected = `${prefix}:`
+  return tab.startsWith(expected) ? tab.slice(expected.length) : tab
+}
 
 const VALID_STATUS = new Set<string>(['all', 'online', 'offline'])
 const VALID_SORT_FIELDS = new Set<string>([
@@ -42,8 +55,16 @@ function readSortDir(raw: string | null): SortDir {
 export function useServerFilters() {
   const [searchParams, setSearchParams] = useSearchParams()
 
-  const group = searchParams.get('group') || 'all'
-  const region = searchParams.get('region') || 'all'
+  const rawGroup = searchParams.get('group')
+  const group: string | null =
+    rawGroup && rawGroup.trim() !== '' ? normalizeServerGroup(rawGroup) : null
+
+  const rawRegion = searchParams.get('region')
+  const region: string | null =
+    rawRegion && rawRegion.trim() !== ''
+      ? normalizeRegionCode(rawRegion) || null
+      : null
+
   const status = readStatus(searchParams.get('status'))
   const query = searchParams.get('q') || ''
   const sortBy = readSortField(searchParams.get('sort'))
@@ -65,20 +86,32 @@ export function useServerFilters() {
   )
 
   const setGroup = React.useCallback(
-    (next: string) => {
+    (next: string | null) => {
       updateParam((p) => {
-        if (!next || next === 'all') p.delete('group')
-        else p.set('group', next)
+        if (next === null || next.trim() === '') p.delete('group')
+        else p.set('group', normalizeServerGroup(next))
       })
     },
     [updateParam]
   )
 
   const setRegion = React.useCallback(
-    (next: string) => {
+    (next: string | null) => {
       updateParam((p) => {
-        if (!next || next === 'all') p.delete('region')
-        else p.set('region', next)
+        const normalized = next ? normalizeRegionCode(next) : ''
+        if (!normalized) p.delete('region')
+        else p.set('region', normalized)
+      })
+    },
+    [updateParam]
+  )
+
+  const clearInvalidFilters = React.useCallback(
+    (opts: { clearGroup?: boolean; clearRegion?: boolean }) => {
+      if (!opts.clearGroup && !opts.clearRegion) return
+      updateParam((p) => {
+        if (opts.clearGroup) p.delete('group')
+        if (opts.clearRegion) p.delete('region')
       })
     },
     [updateParam]
@@ -104,7 +137,7 @@ export function useServerFilters() {
     [updateParam]
   )
 
-  // 三态切换：首次点击降序（名称为升序）→ 反向 → 恢复默认排序
+  // 三态切换：首次点击降序（名称/到期为升序）→ 反向 → 恢复默认排序
   const toggleSort = React.useCallback(
     (field: Exclude<SortField, 'default'>) => {
       updateParam((p) => {
@@ -127,6 +160,13 @@ export function useServerFilters() {
     [updateParam]
   )
 
+  const clearSort = React.useCallback(() => {
+    updateParam((p) => {
+      p.delete('sort')
+      p.delete('dir')
+    })
+  }, [updateParam])
+
   const resetFilters = React.useCallback(() => {
     updateParam((p) => {
       p.delete('group')
@@ -137,8 +177,8 @@ export function useServerFilters() {
   }, [updateParam])
 
   const hasActiveFilters =
-    group !== 'all' ||
-    region !== 'all' ||
+    group !== null ||
+    region !== null ||
     status !== 'all' ||
     query.trim().length > 0
 
@@ -153,9 +193,11 @@ export function useServerFilters() {
     hasActiveFilters,
     setGroup,
     setRegion,
+    clearInvalidFilters,
     setStatus,
     setQuery,
     toggleSort,
+    clearSort,
     resetFilters,
   }
 }

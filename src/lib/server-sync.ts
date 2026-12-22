@@ -1,6 +1,6 @@
 import type { Sample, Server, WsBatchUpdate } from './types.ts'
 
-const NUMERIC_METRIC_KEYS = [
+export const NUMERIC_METRIC_KEYS = [
   'cpu',
   'ram_total',
   'ram_used',
@@ -21,7 +21,7 @@ const NUMERIC_METRIC_KEYS = [
   'timestamp',
 ] as const
 
-const PING_METRIC_KEYS = [
+export const PING_METRIC_KEYS = [
   'ping_ct',
   'ping_cu',
   'ping_cm',

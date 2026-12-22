@@ -61,7 +61,13 @@ export function analyzeOutages(
   now = Date.now(),
   options: ComputeOutagesOptions = {}
 ): OutageAnalysis {
-  const windowEnd = Math.max(since, now)
+  const effectiveNow =
+    typeof options.snapshotEnd === 'number' &&
+    Number.isFinite(options.snapshotEnd) &&
+    options.snapshotEnd > 0
+      ? Math.min(now, options.snapshotEnd)
+      : now
+  const windowEnd = Math.max(since, effectiveNow)
   const seen = new Set<number>()
   const pts: number[] = []
 
