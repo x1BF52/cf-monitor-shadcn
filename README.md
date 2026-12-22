@@ -8,7 +8,7 @@
 ![CF-Server-Monitor](https://img.shields.io/badge/CF--Server--Monitor-2.8.8%2B-0ea5e9?style=flat-square)
 ![React](https://img.shields.io/badge/React-19-149eca?style=flat-square&logo=react&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-v4-38bdf8?style=flat-square&logo=tailwindcss&logoColor=white)
-![Tests](https://img.shields.io/badge/Tests-30%20passed-22c55e?style=flat-square)
+![Tests](https://img.shields.io/badge/Tests-38%20passed-22c55e?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-64748b?style=flat-square)
 
 </div>
@@ -117,7 +117,7 @@ https://github.com/x1BF52/cfsm-theme-not-nezha/tree/build
 ```bash
 npm install      # 安装依赖
 npm run dev      # 启动本地开发服务器
-npm test         # 运行 30 项核心模块单元测试
+npm test         # 运行 38 项核心模块单元测试
 npm run lint     # 运行 oxlint 静态检查
 npm run build    # TypeScript 类型检查 + Vite 生产构建
 ```

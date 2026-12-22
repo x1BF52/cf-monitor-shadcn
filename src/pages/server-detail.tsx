@@ -47,6 +47,7 @@ import {
   trafficUsedBytes,
   usedPercent,
 } from '@/lib/format'
+import { resolveHistoryAnalysisEnd } from '@/lib/monitor-recovery'
 import { analyzeOutages, formatDuration } from '@/lib/outages'
 import { buildLiveCarriers, lossLevel } from '@/lib/three-net'
 import { cn } from '@/lib/utils'
@@ -211,18 +212,26 @@ function ServerDetailContent({ id }: { id: string }) {
     }
     const latestHistoryTs =
       history.length > 0 ? (history[history.length - 1]?.timestamp ?? 0) : 0
-    // 纳入最新实时样本时间戳，避免 15 秒时钟粒度截断刚到达的 WS 历史点
-    const anchorNow =
+    // 短窗口纳入最新实时样本时间戳，避免 15 秒时钟粒度截断刚到达的 WS 历史点
+    const liveEnd =
       connection === 'connected'
         ? Math.max(statusClock, latestHistoryTs)
         : statusClock
+    // 长窗口（>24h）为静态 HTTP 快照，统计起点与末端均固定于快照时间
+    const anchorNow = resolveHistoryAnalysisEnd(
+      hours,
+      historyFetchedAt,
+      liveEnd
+    )
     const windowStart = anchorNow - hours * 3_600_000
-    // 浏览器自身未建立 WS 连接时限制统计末端为历史快照时间，避免把本地失联误判为节点持续断线
+    // 短窗口在浏览器自身失联期间限制统计末端为历史快照时间，避免把本地失联误判为节点持续断线
     const snapshotEnd =
-      (connection === 'disconnected' || connection === 'connecting') &&
-      historyFetchedAt
-        ? historyFetchedAt
-        : undefined
+      hours > 24
+        ? anchorNow
+        : (connection === 'disconnected' || connection === 'connecting') &&
+            historyFetchedAt
+          ? historyFetchedAt
+          : undefined
     return analyzeOutages(history, windowStart, anchorNow, {
       isLiveOnline: online,
       snapshotEnd,
@@ -379,7 +388,7 @@ function ServerDetailContent({ id }: { id: string }) {
     server.boot_time
       ? `${online ? '运行' : '离线前运行'} ${formatUptime(server.boot_time, uptimeClock)}`
       : null,
-    `更新于 ${timeAgo(server.last_updated, statusClock)}`,
+    `更新于 ${timeAgo(server.last_updated, now)}`,
   ].filter((part): part is string => Boolean(part))
 
   return (
@@ -435,6 +444,26 @@ function ServerDetailContent({ id }: { id: string }) {
               >
                 实时已暂停，点击恢复
               </button>
+            </>
+          )}
+          {connection === 'disconnected' && (
+            <>
+              <span aria-hidden="true">·</span>
+              <button
+                type="button"
+                onClick={reconnect}
+                className="text-destructive underline-offset-4 hover:underline"
+              >
+                已断开 · 快照已冻结
+              </button>
+            </>
+          )}
+          {connection === 'connecting' && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span role="status" className="text-muted-foreground">
+                {frozenAt !== null ? '重新连接中' : '连接中'}
+              </span>
             </>
           )}
         </div>
@@ -747,7 +776,7 @@ function ServerDetailContent({ id }: { id: string }) {
                           />
                           <span className="tabular-nums">
                             {new Date(o.start).toLocaleString('zh-CN')} —{' '}
-                            {o.ongoing
+                            {o.ongoing && hours <= 24
                               ? '至今'
                               : new Date(o.end).toLocaleString('zh-CN')}
                           </span>

@@ -1,6 +1,10 @@
 import * as React from 'react'
 
 import { wsUrl } from '@/lib/api'
+import {
+  shouldRecoverSilentSocket,
+  WS_SILENCE_CHECK_MS,
+} from '@/lib/monitor-recovery'
 import { parseWsBatchUpdate } from '@/lib/server-sync'
 import type { WsBatchUpdate } from '@/lib/types'
 
@@ -16,6 +20,8 @@ interface UseMonitorSocketOptions {
   path: string
   /** 是否允许建立连接（私有站未登录、列表为空时传 false） */
   enabled: boolean
+  /** 当前观察范围内最新的真实节点上报时间，用于限制静默恢复 */
+  latestReportAt?: number
   /** 建连成功后可选发送的订阅消息工厂 */
   buildSubscribePayload?: () => unknown | null
   /** 连接最大持续分钟数（0 表示不限） */
@@ -29,6 +35,7 @@ interface UseMonitorSocketOptions {
 export function useMonitorSocket({
   path,
   enabled,
+  latestReportAt = 0,
   buildSubscribePayload,
   timeoutMinutes = 0,
   onFlush,
@@ -41,6 +48,7 @@ export function useMonitorSocket({
   const [frozenAt, setFrozenAt] = React.useState<number | null>(null)
 
   const enabledRef = React.useRef(enabled)
+  const latestReportAtRef = React.useRef(latestReportAt)
   const timeoutMinutesRef = React.useRef(timeoutMinutes)
   const buildSubscribeRef = React.useRef(buildSubscribePayload)
   const onFlushRef = React.useRef(onFlush)
@@ -57,6 +65,10 @@ export function useMonitorSocket({
       disconnectRef.current()
     }
   }, [enabled])
+
+  React.useEffect(() => {
+    latestReportAtRef.current = latestReportAt
+  }, [latestReportAt])
 
   React.useEffect(() => {
     timeoutMinutesRef.current = timeoutMinutes
@@ -85,6 +97,19 @@ export function useMonitorSocket({
     let closedByUs = false
     let retryAttempt = 0
     let needsRecoverySync = false
+
+    // 静默恢复只消耗尚未检查过的真实上报时间，避免同一旧快照反复重连或读 D1
+    let openedAt = 0
+    let lastFrameAt = 0
+    let recoveredThrough = 0
+    let silenceTimer: ReturnType<typeof setInterval> | null = null
+
+    const clearSilenceTimer = () => {
+      if (silenceTimer !== null) {
+        clearInterval(silenceTimer)
+        silenceTimer = null
+      }
+    }
 
     const clearReconnect = () => {
       if (reconnectTimer) {
@@ -126,15 +151,19 @@ export function useMonitorSocket({
       }
     }
 
-    const scheduleDisconnectTimeout = (socket: WebSocket) => {
+    const scheduleDisconnectTimeout = () => {
       clearTimeoutTimer()
       const minutes = timeoutMinutesRef.current
+
       if (minutes > 0) {
         timeoutTimer = setTimeout(() => {
-          if (ws === socket) {
-            flushPending()
-            cleanupWs('paused', true)
-          }
+          timeoutTimer = null
+
+          if (!enabledRef.current || document.hidden) return
+
+          needsRecoverySync = false
+          flushPending()
+          cleanupWs('paused', true)
         }, minutes * 60_000)
       }
     }
@@ -146,6 +175,9 @@ export function useMonitorSocket({
       clearReconnect()
       clearTimeoutTimer()
       clearFlushTimer()
+      clearSilenceTimer()
+      openedAt = 0
+      lastFrameAt = 0
       pendingBatches = []
       if (ws) {
         const current = ws
@@ -163,6 +195,54 @@ export function useMonitorSocket({
       } else {
         setFrozenAt(null)
       }
+    }
+
+    const checkSocketSilence = () => {
+      const socket = ws
+
+      if (
+        !socket ||
+        socket.readyState !== WebSocket.OPEN ||
+        !enabledRef.current ||
+        document.hidden
+      ) {
+        return
+      }
+
+      const now = Date.now()
+      const latest = latestReportAtRef.current
+
+      if (
+        !shouldRecoverSilentSocket({
+          now,
+          openedAt,
+          lastFrameAt,
+          latestReportAt: latest,
+          recoveredThrough,
+        })
+      ) {
+        return
+      }
+
+      recoveredThrough = latest
+      flushPending()
+      clearSilenceTimer()
+
+      ws = null
+      openedAt = 0
+      lastFrameAt = 0
+      needsRecoverySync = true
+
+      setFrozenAt((prev) => prev ?? now)
+
+      try {
+        socket.close()
+      } catch {
+        /* noop */
+      }
+
+      // 保留原 timeoutTimer，遵守后台设置的最大连接持续时间
+      connect()
     }
 
     const connect = () => {
@@ -191,6 +271,13 @@ export function useMonitorSocket({
         const wasRecovering = needsRecoverySync
         needsRecoverySync = false
         retryAttempt = 0
+
+        openedAt = Date.now()
+        lastFrameAt = openedAt
+
+        clearSilenceTimer()
+        silenceTimer = setInterval(checkSocketSilence, WS_SILENCE_CHECK_MS)
+
         setConnection('connected')
         setFrozenAt(null)
         const payload = buildSubscribeRef.current?.()
@@ -204,7 +291,9 @@ export function useMonitorSocket({
         if (wasRecovering) {
           onResumeRef.current?.('reconnect')
         }
-        scheduleDisconnectTimeout(socket)
+        if (timeoutTimer === null) {
+          scheduleDisconnectTimeout()
+        }
       }
       socket.onmessage = (ev) => {
         if (ws !== socket) return
@@ -216,11 +305,30 @@ export function useMonitorSocket({
         }
         const msg = parseWsBatchUpdate(raw)
         if (!msg || msg.updates.length === 0) return
+
+        const hasValidFrame = msg.updates.some(
+          (update) =>
+            Boolean(update.serverId) &&
+            update.samples.some((sample) => {
+              const payload = sample.data ?? sample.payload ?? sample.metrics
+              return (
+                payload !== undefined &&
+                Object.keys(payload).some((key) => key !== 'timestamp')
+              )
+            })
+        )
+        if (hasValidFrame) {
+          lastFrameAt = Date.now()
+        }
+
         enqueueBatch(msg)
       }
       socket.onclose = () => {
         if (ws !== socket) return
         flushPending()
+        clearSilenceTimer()
+        openedAt = 0
+        lastFrameAt = 0
         ws = null
         clearTimeoutTimer()
         setConnection('disconnected')
@@ -253,7 +361,7 @@ export function useMonitorSocket({
     }
     rescheduleTimeoutRef.current = () => {
       if (ws && ws.readyState === WebSocket.OPEN) {
-        scheduleDisconnectTimeout(ws)
+        scheduleDisconnectTimeout()
       }
     }
 

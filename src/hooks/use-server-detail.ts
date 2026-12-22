@@ -10,6 +10,10 @@ import {
   isAuthError,
   isForbiddenError,
 } from '@/lib/api'
+import {
+  shouldRefreshServerSnapshot,
+  syncHistorySnapshotTick,
+} from '@/lib/monitor-recovery'
 import { mergeHistoryPoints, sampleToHistoryPoint } from '@/lib/protocol'
 import {
   applySampleIfNewer,
@@ -77,6 +81,7 @@ export function useServerDetail(
 
   const serverSeqRef = React.useRef(0)
   const serverAbortRef = React.useRef<AbortController | null>(null)
+  const lastServerFetchedAtRef = React.useRef(0)
   const historySeqRef = React.useRef(0)
   const historyAbortRef = React.useRef<AbortController | null>(null)
   const hoursRef = React.useRef(hours)
@@ -141,6 +146,7 @@ export function useServerDetail(
       fetchServer(id, { signal: controller.signal })
         .then((data) => {
           if (seq !== serverSeqRef.current || controller.signal.aborted) return
+          lastServerFetchedAtRef.current = Date.now()
           // 同步置位 hasServerRef，彻底消除 HTTP resolve 与 effect 提交之间的微秒级首包缓存窗口
           hasServerRef.current = true
           const pending =
@@ -201,14 +207,24 @@ export function useServerDetail(
       const now = Date.now()
       const meta = historyMetaRef.current
 
-      // 同窗口仍在 TTL 内且无错：跳过重复请求
+      // 同窗口仍在 TTL 内且无错：复用当前快照，并同步可能因切窗取消而滞后的 tick
       if (
         !force &&
         meta.key === targetKey &&
         !meta.error &&
         meta.fetchedAt !== null &&
+        now >= meta.fetchedAt &&
         now - meta.fetchedAt < ttl
       ) {
+        if (options.tick !== undefined) {
+          const seq = historySeqRef.current
+          queueMicrotask(() => {
+            if (seq !== historySeqRef.current) return
+            setHistoryState((prev) =>
+              syncHistorySnapshotTick(prev, targetKey, targetTick)
+            )
+          })
+        }
         return
       }
 
@@ -309,6 +325,11 @@ export function useServerDetail(
               fetchedAt: null,
               error: err instanceof Error ? err.message : String(err),
             })
+          } else {
+            // 静默恢复替代手动刷新并失败时，保留旧曲线同时收尾 loading
+            setHistoryState((prev) =>
+              syncHistorySnapshotTick(prev, targetKey, targetTick)
+            )
           }
         })
     },
@@ -427,7 +448,15 @@ export function useServerDetail(
   const handleResume = React.useCallback(
     (reason: ResumeReason) => {
       onResumeSyncRef.current?.()
-      loadServerSnapshot({ silent: true })
+      if (
+        shouldRefreshServerSnapshot(
+          reason,
+          lastServerFetchedAtRef.current,
+          Date.now()
+        )
+      ) {
+        loadServerSnapshot({ silent: true })
+      }
       // 异常断线自动重连成功后强制补齐缺失历史，避免断网期间在图表与断线分析里留下假空档
       loadHistorySnapshot(hoursRef.current, {
         silent: true,
@@ -440,6 +469,7 @@ export function useServerDetail(
   const { connection, frozenAt, reconnect } = useMonitorSocket({
     path: `/api/ws?subscribe=${encodeURIComponent(id)}`,
     enabled,
+    latestReportAt: server?.last_updated ?? 0,
     timeoutMinutes: wsTimeoutMinutes,
     onFlush: handleFlush,
     onResume: handleResume,
