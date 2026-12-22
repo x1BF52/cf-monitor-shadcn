@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="/favicon.ico" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta
+      name="description"
+      content="Not Nezha — A minimal, calm theme for CF-Server-Monitor"
+    />
+    <!-- 跨域 / 静态部署时取消注释并填写 Worker 地址 -->
+    <!-- <meta name="apiBase" content="https://status.example.com" /> -->
+    <title>Not Nezha</title>
+    <script>
+      ;(function () {
+        try {
+          var raw = localStorage.getItem('cfsm-prefs')
+          var prefs = raw ? JSON.parse(raw) : {}
+          var mode = prefs && typeof prefs.mode === 'string' ? prefs.mode : 'system'
+          var dark =
+            mode === 'dark' ||
+            (mode !== 'light' &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches)
+          var root = document.documentElement
+          root.classList.toggle('dark', dark)
+          root.style.colorScheme = dark ? 'dark' : 'light'
+          if (prefs && typeof prefs.accent === 'string' && prefs.accent && prefs.accent !== 'default') {
+            root.dataset.accent = prefs.accent
+          }
+          if (prefs && (prefs.surface === 'soft' || prefs.surface === 'glass')) {
+            root.dataset.surface = prefs.surface
+          }
+          var meta = document.querySelector('meta[name="theme-color"]')
+          if (meta) meta.setAttribute('content', dark ? '#141414' : '#ffffff')
+        } catch (e) {
+          /* ignore storage access errors */
+        }
+      })()
+    </script>
+    <script type="module" crossorigin src="/assets/index-C7DSDCrE.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/format-BvQQzkZE.js">
+    <link rel="modulepreload" crossorigin href="/assets/three-net-CQrW8PLr.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-BQCOlHGQ.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>
