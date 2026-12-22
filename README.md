@@ -116,6 +116,16 @@ https://github.com/x1BF52/cfsm-theme-not-nezha/tree/build
 | `pingStyle` | 完整卡片默认探测样式 | `"strip"`（状态条） / `"sparkline"`（折线） |
 | `accent` | 默认强调色 | `"default"` / `"blue"` / `"violet"` / `"emerald"` / `"rose"` / `"amber"` / `"orange"` / `"teal"` |
 
+### 配套 `/admin` 管理后台样式（可选）
+
+CF-Server-Monitor 的 `/admin` 管理后台始终使用官方内置页面，不会随前台主题切换。如果你想让管理后台也统一为 **Not Nezha** 的极简中性风格（去 CRT 扫描线、无框顶栏与页脚、4 格概览卡、双主题同步，且零修改官方后端），可以直接使用仓库内置的纯 CSS 样式片段：
+
+1. 打开 [`docs/admin-theme.html`](./docs/admin-theme.html)（点击右上角 **Copy raw file** 复制全部内容）；
+2. 进入管理后台 → **系统设置 → 自定义 `<head>`（`custom_head`）**，粘贴保存后刷新 `/admin` 即可生效。
+
+> 💡 **为什么不会误伤前台？**  
+> 全部规则严格限定在 `body:has(#admin-content, #login-overlay)` 作用域内，只在 `/admin` 登录页与后台工作区生效；无论你使用 Not Nezha 还是切回官方内置前台，都不会对公开监控页产生任何影响。由于是内联 `<style>`，也无需额外配置 CSP 白名单；随时清空即可一键还原。
+
 ### 独立部署（Cloudflare Pages / 静态托管）
 
 如果你希望前后端分离托管，只需两步：
