@@ -118,13 +118,16 @@ https://github.com/x1BF52/cfsm-theme-not-nezha/tree/build
 
 ### 配套 `/admin` 管理后台样式（可选）
 
-CF-Server-Monitor 的 `/admin` 管理后台始终使用官方内置页面，不会随前台主题切换。如果你想让管理后台也统一为 **Not Nezha** 的极简中性风格（去 CRT 扫描线、无框顶栏与页脚、4 格概览卡、双主题同步，且零修改官方后端），可以直接使用仓库内置的纯 CSS 样式片段：
+CF-Server-Monitor 的 `/admin` 使用官方内置管理页面，不会随前台主题切换。如需让登录页和管理工作区也采用 **Not Nezha** 的极简中性风格（去 CRT 扫描线、无框顶栏与页脚、4 格概览卡、表单及弹窗统一外观，并跟随后台自身的浅色 / 深色 / 系统主题设置，零修改官方后端），可以直接使用仓库内置的纯 CSS 片段：
 
-1. 打开 [`docs/admin-theme.html`](./docs/admin-theme.html)（点击右上角 **Copy raw file** 复制全部内容）；
-2. 进入管理后台 → **系统设置 → 自定义 `<head>`（`custom_head`）**，粘贴保存后刷新 `/admin` 即可生效。
+1. 打开 [`docs/admin-theme.html`](./docs/admin-theme.html)，点击右上角 **Copy raw file** 复制完整内容（保留 `<style>` 标签）；
+2. 进入管理后台 → **设置 → 外观 2 → 自定义 `<head>`**；
+3. 保留已有内容，将样式追加到末尾，保存后刷新 `/admin` 即可生效。
 
-> 💡 **为什么不会误伤前台？**  
-> 全部规则严格限定在 `body:has(#admin-content, #login-overlay)` 作用域内，只在 `/admin` 登录页与后台工作区生效；无论你使用 Not Nezha 还是切回官方内置前台，都不会对公开监控页产生任何影响。由于是内联 `<style>`，也无需额外配置 CSP 白名单；随时清空即可一键还原。
+> 💡 **兼容性与作用范围**  
+> - 全部规则基于现代浏览器的 CSS `:has()` 限定在 `#admin-content` 与 `#login-overlay` 作用域内（含 `html` / `body` 画布层），不会在 Not Nezha 或官方内置前台触发视觉样式（但因 `custom_head` 为全站 HTML 注入项，公开页仍会随 HTML 下发该片段）。  
+> - 官方默认 CSP 允许内联样式，无需额外配置静态资源白名单；多站点部署请在对应站点同源后台中修改外观设置。  
+> - 如需还原，仅删除 `<style id="not-nezha-admin">` 至对应 `</style>` 的完整片段并保存刷新即可，勿清空其他自定义内容。
 
 ### 独立部署（Cloudflare Pages / 静态托管）
 
