@@ -11,6 +11,24 @@
 ![Tests](https://img.shields.io/badge/Tests-38%20passed-22c55e?style=flat-square)
 ![License](https://img.shields.io/badge/License-MIT-64748b?style=flat-square)
 
+<br />
+<br />
+
+<img src="./docs/preview.png" alt="Not Nezha 首页预览（浅色模式）" width="100%" />
+
+<details>
+<summary>查看更多截图（深色模式 · 节点详情页）</summary>
+
+<br />
+
+<img src="./docs/preview-dark.png" alt="Not Nezha 首页预览（深色模式）" width="100%" />
+
+<br />
+
+<img src="./docs/preview-detail.png" alt="Not Nezha 节点详情页预览" width="100%" />
+
+</details>
+
 </div>
 
 ---
