@@ -37,5 +37,5 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./dist
           publish_branch: build
-          force_orphan: true
+          force_orphan: false
           commit_message: 'chore: build theme from ${{ github.sha }}'
