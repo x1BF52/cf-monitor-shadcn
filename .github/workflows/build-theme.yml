@@ -3,7 +3,22 @@ name: Build theme
 on:
   push:
     branches: [main, master]
+    paths:
+      - package.json
+      - package-lock.json
+      - index.html
+      - vite.config.ts
+      - tsconfig*.json
+      - src/**
+      - public/**
+      - tests/**
+      - .github/workflows/build-theme.yml
   workflow_dispatch:
+    inputs:
+      changelog:
+        description: 'Release changelog shown in CFSM Theme Store (optional)'
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -31,6 +46,16 @@ jobs:
 
       - run: npm run build
 
+      - name: Prepare build commit message
+        id: release
+        env:
+          INPUT_CHANGELOG: ${{ inputs.changelog }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          SUMMARY="${INPUT_CHANGELOG:-$(git log -1 --pretty=%s)}"
+          SUMMARY=$(printf '%s' "$SUMMARY" | tr '\r\n' ' ' | sed 's/  */ /g; s/^ //; s/ $//')
+          echo "message=Not Nezha v${VERSION} · ${SUMMARY}" >> "$GITHUB_OUTPUT"
+
       - name: Publish dist to build branch
         uses: peaceiris/actions-gh-pages@v4
         with:
@@ -38,4 +63,5 @@ jobs:
           publish_dir: ./dist
           publish_branch: build
           force_orphan: false
-          commit_message: 'chore: build theme from ${{ github.sha }}'
+          allow_empty_commit: ${{ github.event_name == 'workflow_dispatch' }}
+          full_commit_message: ${{ steps.release.outputs.message }}
