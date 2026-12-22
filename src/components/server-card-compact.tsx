@@ -12,13 +12,13 @@ import { formatCNY } from '@/lib/finance'
 import {
   formatBytes,
   formatExpiry,
-  formatGroupTag,
   formatMB,
   formatPrice,
   formatSpeed,
   formatSpeedCompact,
   formatUptime,
   getUsageBarClass,
+  parseServerTags,
   timeAgo,
   trafficLimitBytes,
   trafficUsedBytes,
@@ -184,11 +184,11 @@ function ServerCardCompactBase({
   if (showValue && remainingValue > 0) {
     secondaryBilling.push(`余 ${formatCNY(remainingValue)}`)
   }
-  const groupTag = formatGroupTag(server.server_group)
   const hasBillingLine = Boolean(urgentExpiry || secondaryBilling.length > 0)
+  const tags = parseServerTags(server.tags)
 
   const hasSubRow =
-    showTraffic || carriers.length > 0 || Boolean(server.boot_time)
+    showTraffic || carriers.length > 0 || Boolean(server.boot_time) || tags.length > 0
 
   return (
     <Link
@@ -202,7 +202,7 @@ function ServerCardCompactBase({
       <Card className="gap-0 px-4 py-3.5 shadow-none transition-[border-color,box-shadow] duration-150 hover:border-foreground/25 hover:shadow-xs sm:px-5">
         {/* 主行：左名称/计费，右 5 列紧凑实时指标（使用紧凑速率格式，绝不截断单位） */}
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-          <div className="flex min-w-0 items-center gap-2.5 sm:w-40 sm:shrink-0 md:w-44 xl:w-40">
+          <div className="flex min-w-0 items-center gap-2.5 sm:w-44 sm:shrink-0 md:w-48 xl:w-44">
             <span
               className="size-2 shrink-0 rounded-full bg-[var(--status-online-dot)]"
               aria-hidden="true"
@@ -211,18 +211,19 @@ function ServerCardCompactBase({
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 items-center gap-1.5">
                 <span
-                  className="truncate text-sm font-semibold tracking-tight"
+                  className="min-w-0 truncate text-sm font-semibold tracking-tight"
                   title={server.name}
                 >
                   {server.name}
                 </span>
+                <ServerGroupTag
+                  group={server.server_group}
+                  className="max-w-16"
+                />
               </div>
-              <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
-                {groupTag && (
-                  <ServerGroupTag group={groupTag} className="max-w-16" />
-                )}
+              <div className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-muted-foreground tabular-nums">
                 {hasBillingLine ? (
-                  <span className="min-w-0 truncate">
+                  <span className="truncate">
                     {urgentExpiry && (
                       <span
                         className={cn(
@@ -239,12 +240,12 @@ function ServerCardCompactBase({
                     {secondaryBilling.join(' · ')}
                   </span>
                 ) : (
-                  <span className="flex min-w-0 items-center gap-1">
+                  <>
                     <OsIcon os={server.os} className="size-3 shrink-0" />
                     <span className="truncate">
                       {server.os || '未知系统'}
                     </span>
-                  </span>
+                  </>
                 )}
               </div>
             </div>
@@ -383,6 +384,19 @@ function ServerCardCompactBase({
                     +{hiddenCarrierCount}
                   </span>
                 )}
+              </div>
+            )}
+
+            {tags.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                {tags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="inline-flex items-center rounded bg-muted/70 px-1.5 py-0.5 text-[10px] font-medium leading-none text-muted-foreground"
+                  >
+                    {tag}
+                  </span>
+                ))}
               </div>
             )}
           </div>

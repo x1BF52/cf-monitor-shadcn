@@ -14,7 +14,9 @@ import {
   formatSpeedCompact,
   getUsageTone,
   isFlagEnabled,
+  normalizeServerGroup,
   parseBootTimeMs,
+  parseServerTags,
   trafficPercentRaw,
 } from '../src/lib/format.ts'
 import { analyzeOutages } from '../src/lib/outages.ts'
@@ -131,5 +133,13 @@ describe('chart-utils & format regressions', () => {
     assert.equal(formatGroupTag('Default'), null)
     assert.equal(formatGroupTag(' default '), null)
     assert.equal(formatGroupTag(' 自用 '), '自用')
+    assert.equal(normalizeServerGroup(''), 'Default')
+    assert.equal(normalizeServerGroup('  hi '), 'hi')
+    assert.deepEqual(parseServerTags('pay as you go, CN2，pay as you go;解锁'), [
+      'pay as you go',
+      'CN2',
+      '解锁',
+    ])
+    assert.deepEqual(parseServerTags(''), [])
   })
 })

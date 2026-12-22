@@ -42,6 +42,7 @@ function readSortDir(raw: string | null): SortDir {
 export function useServerFilters() {
   const [searchParams, setSearchParams] = useSearchParams()
 
+  const group = searchParams.get('group') || 'all'
   const region = searchParams.get('region') || 'all'
   const status = readStatus(searchParams.get('status'))
   const query = searchParams.get('q') || ''
@@ -61,6 +62,16 @@ export function useServerFilters() {
       )
     },
     [setSearchParams]
+  )
+
+  const setGroup = React.useCallback(
+    (next: string) => {
+      updateParam((p) => {
+        if (!next || next === 'all') p.delete('group')
+        else p.set('group', next)
+      })
+    },
+    [updateParam]
   )
 
   const setRegion = React.useCallback(
@@ -118,6 +129,7 @@ export function useServerFilters() {
 
   const resetFilters = React.useCallback(() => {
     updateParam((p) => {
+      p.delete('group')
       p.delete('region')
       p.delete('status')
       p.delete('q')
@@ -125,9 +137,13 @@ export function useServerFilters() {
   }, [updateParam])
 
   const hasActiveFilters =
-    region !== 'all' || status !== 'all' || query.trim().length > 0
+    group !== 'all' ||
+    region !== 'all' ||
+    status !== 'all' ||
+    query.trim().length > 0
 
   return {
+    group,
     region,
     status,
     query,
@@ -135,6 +151,7 @@ export function useServerFilters() {
     sortBy,
     sortDir,
     hasActiveFilters,
+    setGroup,
     setRegion,
     setStatus,
     setQuery,

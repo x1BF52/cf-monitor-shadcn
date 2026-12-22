@@ -20,6 +20,7 @@ import {
   formatSpeed,
   formatTrafficPercent,
   formatUptime,
+  parseServerTags,
   trafficLimitBytes,
   trafficPercentRaw,
   trafficUsedBytes,
@@ -109,10 +110,7 @@ function ServerCardBase({
     : ''
   const hasPrice = Boolean(priceText && priceText !== '-')
   const hasExpire = Boolean(showExpire && expiry.text)
-  const tags = (server.tags || '')
-    .split(',')
-    .map((t) => t.trim())
-    .filter(Boolean)
+  const tags = parseServerTags(server.tags)
 
   const showBilling = hasPrice || hasExpire
 

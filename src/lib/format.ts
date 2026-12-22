@@ -332,3 +332,21 @@ export function formatGroupTag(group?: string | null): string | null {
   if (!label || label.toLowerCase() === 'default') return null
   return label
 }
+
+export function normalizeServerGroup(group?: string | null): string {
+  const label = group?.trim()
+  return label || 'Default'
+}
+
+export function parseServerTags(tags?: string | null): string[] {
+  if (!tags) return []
+  const seen = new Set<string>()
+  const result: string[] = []
+  for (const raw of tags.split(/[,，;；]/)) {
+    const tag = raw.trim()
+    if (!tag || seen.has(tag)) continue
+    seen.add(tag)
+    result.push(tag)
+  }
+  return result
+}

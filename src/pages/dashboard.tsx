@@ -2,6 +2,7 @@ import {
   Check,
   ChevronDown,
   Globe,
+  Layers,
   Megaphone,
   RefreshCw,
   Search,
@@ -33,7 +34,7 @@ import { useNow } from '@/hooks/use-now'
 import { sortServers, useServerFilters } from '@/hooks/use-server-filters'
 import { useServers } from '@/hooks/use-servers'
 import { remainingValueCNY, sumTotalValueCNY } from '@/lib/finance'
-import { isOnline, timeAgo } from '@/lib/format'
+import { isOnline, normalizeServerGroup, timeAgo } from '@/lib/format'
 
 export function Dashboard() {
   const {
@@ -68,6 +69,7 @@ export function Dashboard() {
 
   const now = useNow(15_000)
   const {
+    group,
     region,
     status,
     query,
@@ -75,6 +77,7 @@ export function Dashboard() {
     sortBy,
     sortDir,
     hasActiveFilters,
+    setGroup,
     setRegion,
     setStatus,
     setQuery,
@@ -132,7 +135,12 @@ export function Dashboard() {
 
   const filtered = React.useMemo(() => {
     let list =
-      region === 'all' ? sorted : sorted.filter((s) => s.region === region)
+      group === 'all'
+        ? sorted
+        : sorted.filter((s) => normalizeServerGroup(s.server_group) === group)
+    if (region !== 'all') {
+      list = list.filter((s) => s.region === region)
+    }
     if (status === 'online') {
       list = list.filter((s) => onlineMap.get(s.id) === true)
     } else if (status === 'offline') {
@@ -147,7 +155,7 @@ export function Dashboard() {
       )
     }
     return list
-  }, [sorted, region, status, deferredQuery, onlineMap])
+  }, [sorted, group, region, status, deferredQuery, onlineMap])
 
   // 单次遍历计算汇总指标
   const summary = React.useMemo(() => {
@@ -203,6 +211,32 @@ export function Dashboard() {
     }
   }, [servers, rates, visibility.showValue, billingHourBucket])
 
+  // 聚合分组列表：自定义分组排前面，默认 Default 放最后；仅存在 >=2 个分组时显示分组切换
+  const groups = React.useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const s of servers) {
+      const g = normalizeServerGroup(s.server_group)
+      counts.set(g, (counts.get(g) ?? 0) + 1)
+    }
+    return Array.from(counts.entries()).sort((a, b) => {
+      const aDefault = a[0].toLowerCase() === 'default'
+      const bDefault = b[0].toLowerCase() === 'default'
+      if (aDefault !== bDefault) return aDefault ? 1 : -1
+      return b[1] - a[1] || a[0].localeCompare(b[0], 'zh-CN')
+    })
+  }, [servers])
+
+  React.useEffect(() => {
+    if (
+      !loading &&
+      group !== 'all' &&
+      groups.length > 0 &&
+      !groups.some(([name]) => name === group)
+    ) {
+      setGroup('all')
+    }
+  }, [loading, group, groups, setGroup])
+
   // 优先从实时 servers 列表聚合地区计数，确保与真实节点数一致；空列表时回退 regionStats
   const regions = React.useMemo(() => {
     const counts = new Map<string, number>()
@@ -218,7 +252,10 @@ export function Dashboard() {
   }, [servers, regionStats])
 
   const siteTitle = config?.site_title || 'Not Nezha'
-  const showRegionDropdown = regions.length > 5
+  const hasMultipleGroups = groups.length > 1
+  const showGroupDropdown = groups.length > 4
+  // 同时存在分组 Tab 与地区时，地区自动收敛为紧凑下拉菜单，保持单行极简工具栏
+  const showRegionDropdown = regions.length > 5 || hasMultipleGroups
 
   // 私有站未登录或需人机验证时，呈现极简门禁而不请求受限数据
   if (
@@ -361,73 +398,157 @@ export function Dashboard() {
           </div>
         )}
 
-      {/* 单行极简工具栏：地区筛选 + 搜索 + 视图切换 */}
+      {/* 单行极简工具栏：分组 / 地区筛选 + 搜索 + 视图切换 */}
       <div className="mt-5 flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {loading && regions.length === 0 ? (
             <div className="flex gap-2">
               {Array.from({ length: 3 }).map((_, i) => (
                 <Skeleton key={i} className="h-9 w-16 rounded-lg" />
               ))}
             </div>
-          ) : regions.length > 1 ? (
+          ) : (
             <>
-              <div className={showRegionDropdown ? 'block' : 'block sm:hidden'}>
-                <DropdownMenu modal={false}>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-9 gap-1.5 text-xs"
-                    >
-                      <Globe className="size-3.5 text-muted-foreground" />
-                      <span>{region === 'all' ? '全部地区' : region}</span>
-                      <ChevronDown className="size-3.5 text-muted-foreground" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent
-                    align="start"
-                    className="max-h-64 overflow-y-auto"
+              {hasMultipleGroups && (
+                <>
+                  <div
+                    className={
+                      showGroupDropdown ? 'block' : 'block sm:hidden'
+                    }
                   >
-                    <DropdownMenuItem onClick={() => setRegion('all')}>
-                      全部地区（{servers.length}）
-                      {region === 'all' && <Check className="ml-auto size-4" />}
-                    </DropdownMenuItem>
-                    {regions.map(([code, count]) => (
-                      <DropdownMenuItem
-                        key={code}
-                        onClick={() => setRegion(code)}
-                      >
-                        {code} · {count}
-                        {region === code && <Check className="ml-auto size-4" />}
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-
-              {!showRegionDropdown && (
-                <div className="hidden sm:block">
-                  <Tabs value={region} onValueChange={setRegion}>
-                    <TabsList className="h-auto flex-wrap">
-                      <TabsTrigger value="all" className="flex-none px-3">
-                        全部
-                      </TabsTrigger>
-                      {regions.map(([code, count]) => (
-                        <TabsTrigger
-                          key={code}
-                          value={code}
-                          className="flex-none px-3"
+                    <DropdownMenu modal={false}>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-9 gap-1.5 text-xs"
                         >
-                          {code} · {count}
-                        </TabsTrigger>
-                      ))}
-                    </TabsList>
-                  </Tabs>
-                </div>
+                          <Layers className="size-3.5 text-muted-foreground" />
+                          <span className="max-w-24 truncate">
+                            {group === 'all' ? '全部分组' : group}
+                          </span>
+                          <ChevronDown className="size-3.5 text-muted-foreground" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent
+                        align="start"
+                        className="max-h-64 overflow-y-auto"
+                      >
+                        <DropdownMenuItem onClick={() => setGroup('all')}>
+                          全部分组（{servers.length}）
+                          {group === 'all' && (
+                            <Check className="ml-auto size-4" />
+                          )}
+                        </DropdownMenuItem>
+                        {groups.map(([name, count]) => (
+                          <DropdownMenuItem
+                            key={name}
+                            onClick={() => setGroup(name)}
+                          >
+                            <span className="truncate">{name}</span>
+                            <span className="ml-1 text-muted-foreground">
+                              · {count}
+                            </span>
+                            {group === name && (
+                              <Check className="ml-auto size-4" />
+                            )}
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+
+                  {!showGroupDropdown && (
+                    <div className="hidden sm:block">
+                      <Tabs value={group} onValueChange={setGroup}>
+                        <TabsList className="h-auto flex-wrap">
+                          <TabsTrigger value="all" className="flex-none px-3">
+                            全部
+                          </TabsTrigger>
+                          {groups.map(([name, count]) => (
+                            <TabsTrigger
+                              key={name}
+                              value={name}
+                              className="flex-none px-3"
+                            >
+                              {name} · {count}
+                            </TabsTrigger>
+                          ))}
+                        </TabsList>
+                      </Tabs>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {regions.length > 1 && (
+                <>
+                  <div
+                    className={
+                      showRegionDropdown ? 'block' : 'block sm:hidden'
+                    }
+                  >
+                    <DropdownMenu modal={false}>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-9 gap-1.5 text-xs"
+                        >
+                          <Globe className="size-3.5 text-muted-foreground" />
+                          <span>{region === 'all' ? '全部地区' : region}</span>
+                          <ChevronDown className="size-3.5 text-muted-foreground" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent
+                        align="start"
+                        className="max-h-64 overflow-y-auto"
+                      >
+                        <DropdownMenuItem onClick={() => setRegion('all')}>
+                          全部地区（{servers.length}）
+                          {region === 'all' && (
+                            <Check className="ml-auto size-4" />
+                          )}
+                        </DropdownMenuItem>
+                        {regions.map(([code, count]) => (
+                          <DropdownMenuItem
+                            key={code}
+                            onClick={() => setRegion(code)}
+                          >
+                            {code} · {count}
+                            {region === code && (
+                              <Check className="ml-auto size-4" />
+                            )}
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+
+                  {!showRegionDropdown && (
+                    <div className="hidden sm:block">
+                      <Tabs value={region} onValueChange={setRegion}>
+                        <TabsList className="h-auto flex-wrap">
+                          <TabsTrigger value="all" className="flex-none px-3">
+                            全部
+                          </TabsTrigger>
+                          {regions.map(([code, count]) => (
+                            <TabsTrigger
+                              key={code}
+                              value={code}
+                              className="flex-none px-3"
+                            >
+                              {code} · {count}
+                            </TabsTrigger>
+                          ))}
+                        </TabsList>
+                      </Tabs>
+                    </div>
+                  )}
+                </>
               )}
             </>
-          ) : null}
+          )}
         </div>
 
         <div className="flex flex-1 items-center justify-end gap-2 sm:flex-none">

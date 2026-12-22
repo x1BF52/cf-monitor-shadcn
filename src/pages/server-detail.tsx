@@ -39,6 +39,7 @@ import {
   getUsageBarClass,
   isFlagEnabled,
   isOnline,
+  parseServerTags,
   timeAgo,
   trafficLimitBytes,
   trafficPercentRaw,
@@ -326,10 +327,7 @@ function ServerDetailContent({ id }: { id: string }) {
   const remainingValue = visibility.showValue
     ? remainingValueCNY(server, rates, billingCalcNow)
     : 0
-  const tags = (server.tags || '')
-    .split(',')
-    .map((t) => t.trim())
-    .filter(Boolean)
+  const tags = parseServerTags(server.tags)
 
   const priceText = visibility.showPrice
     ? formatPrice(server.price, server.currency, server.billing_cycle)
