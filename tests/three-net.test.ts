@@ -96,5 +96,14 @@ describe('three-net status strip logic', () => {
     // 联通 483ms 但 0% 丢包 -> 保持克制 good（不爆红）
     const cuCarrier = carriers.find((c) => c.key === 'cu')
     assert.equal(cuCarrier?.buckets[19]?.level, 'good')
+
+    // 实时超时桶应显式标记 timeout: true，避免 tooltip 仅展示过时旧延迟
+    const timeoutBuckets = buildCarrierBuckets(server.ping, server.loss, 'ct', {
+      bucketCount: 20,
+      windowHours: 2,
+      liveTimeout: true,
+    })
+    assert.equal(timeoutBuckets[19]?.level, 'bad')
+    assert.equal(timeoutBuckets[19]?.timeout, true)
   })
 })

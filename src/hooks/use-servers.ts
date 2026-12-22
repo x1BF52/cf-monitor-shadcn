@@ -3,6 +3,7 @@ import * as React from 'react'
 import {
   useMonitorSocket,
   type ConnectionState,
+  type ResumeReason,
 } from '@/hooks/use-monitor-socket'
 import { fetchServers, isAuthError, isForbiddenError } from '@/lib/api'
 import {
@@ -51,6 +52,7 @@ export function useServers({
   const [error, setError] = React.useState<string | null>(null)
 
   const serversRef = React.useRef<Server[]>([])
+  const lastHttpSyncAtRef = React.useRef(0)
   const loadSeqRef = React.useRef(0)
   const loadAbortRef = React.useRef<AbortController | null>(null)
   const onSysConfigRef = React.useRef(onSysConfig)
@@ -84,6 +86,7 @@ export function useServers({
       return data
     }
     const now = Date.now()
+    lastHttpSyncAtRef.current = now
     setSnapshot((prev) => ({
       servers: mergeServerListSnapshot(prev.servers, data.servers),
       lastSyncAt: now,
@@ -159,9 +162,20 @@ export function useServers({
     })
   }, [])
 
-  const handleResume = React.useCallback(() => {
-    void runLoad(false)
-  }, [runLoad])
+  // 频繁切标签页时 30 秒内免重复全量 HTTP 拉取（WS 会立刻接管实时更新）；异常断连恢复或手动重连始终补偿快照
+  const handleResume = React.useCallback(
+    (reason: ResumeReason) => {
+      if (
+        reason === 'visibility' &&
+        serversRef.current.length > 0 &&
+        Date.now() - lastHttpSyncAtRef.current < 30_000
+      ) {
+        return
+      }
+      void runLoad(false)
+    },
+    [runLoad]
+  )
 
   const retryLoad = React.useCallback(() => {
     setLoading(true)
@@ -175,7 +189,7 @@ export function useServers({
     return { type: 'subscribe', scope: 'all', ids }
   }, [])
 
-  const { connection, pausedAt, reconnect } = useMonitorSocket({
+  const { connection, frozenAt, reconnect } = useMonitorSocket({
     path: '/api/ws?subscribe=all',
     enabled: enabled && snapshot.servers.length > 0,
     timeoutMinutes: wsTimeoutMinutes,
@@ -192,7 +206,7 @@ export function useServers({
     loading: enabled ? loading : false,
     error,
     connection,
-    pausedAt,
+    frozenAt,
     lastSyncAt: snapshot.lastSyncAt,
     reload: load,
     retryLoad,

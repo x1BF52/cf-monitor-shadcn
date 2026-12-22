@@ -177,8 +177,9 @@ export function applySampleIfNewer(
 ): { server: Server; changed: boolean } {
   const rawPatch = sample.data || sample.payload || sample.metrics
   const patch = sanitizeSamplePatch(rawPatch)
-  // 无任何有效指标字段的空样本不得刷新节点心跳，避免离线节点被误刷回在线
-  if (Object.keys(patch).length === 0) {
+  // 无任何有效监控指标字段（排除仅含 timestamp 的空包）不得刷新节点心跳，避免离线节点被误刷回在线
+  const hasMetricField = Object.keys(patch).some((key) => key !== 'timestamp')
+  if (!hasMetricField) {
     return { server, changed: false }
   }
 

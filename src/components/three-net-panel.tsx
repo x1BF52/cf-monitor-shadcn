@@ -47,16 +47,19 @@ function buildBucketTooltip(label: string, bucket: CarrierBucket): string {
   const parts = [label]
   const time = formatBucketTime(bucket.ts)
   if (time) parts.push(time)
-  if (bucket.ping === null && bucket.loss === null) {
+  if (bucket.timeout) {
+    parts.push('超时')
+    if (bucket.loss !== null && bucket.loss > 0) {
+      parts.push(`丢包 ${formatLossPercent(bucket.loss)}`)
+    }
+  } else if (bucket.ping === null && bucket.loss === null) {
     parts.push(bucket.level === 'bad' ? '超时' : '无样本')
   } else {
     if (bucket.ping !== null) {
       parts.push(`${Math.round(bucket.ping)} ms`)
     }
     if (bucket.loss !== null) {
-      const lossText =
-        bucket.loss % 1 === 0 ? String(bucket.loss) : bucket.loss.toFixed(1)
-      parts.push(`丢包 ${lossText}%`)
+      parts.push(`丢包 ${formatLossPercent(bucket.loss)}`)
     }
   }
   return parts.join(' · ')

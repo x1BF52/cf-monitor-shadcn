@@ -175,7 +175,7 @@ function ServerDetailContent({ id }: { id: string }) {
     hours,
     setHours,
     connection,
-    pausedAt,
+    frozenAt,
     reconnect,
     retryServer,
     retryHistory,
@@ -185,6 +185,7 @@ function ServerDetailContent({ id }: { id: string }) {
     enabled: accessState === 'ready',
     onAuthError: markAuthRequired,
     onForbiddenError: markVerificationRequired,
+    onResumeSync: ensureSysConfig,
   })
 
   const handleBack = React.useCallback(() => {
@@ -196,8 +197,8 @@ function ServerDetailContent({ id }: { id: string }) {
     }
   }, [location.state, navigate])
 
-  // 暂停连接时冻结用户观察时钟（而非使用节点自身 last_updated），确保离线节点暂停后依然保持离线
-  const statusClock = pausedAt ?? now
+  // 主动暂停或本地断连时冻结观察时钟（保留节点真实 last_updated），确保离线/在线状态不被本地网络波动误改
+  const statusClock = frozenAt ?? now
   const online = server ? isOnline(server, statusClock) : false
   const expectedIntervalMs =
     server?.report_interval && server.report_interval > 0
@@ -208,11 +209,18 @@ function ServerDetailContent({ id }: { id: string }) {
     if (historyLoading || historyError) {
       return { status: 'insufficient' as const, outages: [] }
     }
-    const anchorNow = statusClock
+    const latestHistoryTs =
+      history.length > 0 ? (history[history.length - 1]?.timestamp ?? 0) : 0
+    // 纳入最新实时样本时间戳，避免 15 秒时钟粒度截断刚到达的 WS 历史点
+    const anchorNow =
+      connection === 'connected'
+        ? Math.max(statusClock, latestHistoryTs)
+        : statusClock
     const windowStart = anchorNow - hours * 3_600_000
-    // 浏览器自身 WS 断连时限制统计末端为历史快照时间，避免把本地失联误判为节点持续断线
+    // 浏览器自身未建立 WS 连接时限制统计末端为历史快照时间，避免把本地失联误判为节点持续断线
     const snapshotEnd =
-      connection === 'disconnected' && historyFetchedAt
+      (connection === 'disconnected' || connection === 'connecting') &&
+      historyFetchedAt
         ? historyFetchedAt
         : undefined
     return analyzeOutages(history, windowStart, anchorNow, {

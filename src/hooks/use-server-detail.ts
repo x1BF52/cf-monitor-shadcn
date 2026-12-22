@@ -1,6 +1,9 @@
 import * as React from 'react'
 
-import { useMonitorSocket } from '@/hooks/use-monitor-socket'
+import {
+  useMonitorSocket,
+  type ResumeReason,
+} from '@/hooks/use-monitor-socket'
 import {
   fetchHistory,
   fetchServer,
@@ -23,15 +26,21 @@ interface HistorySnapshot {
   error: string | null
 }
 
+interface CachedHistoryEntry {
+  data: HistoryPoint[]
+  fetchedAt: number
+}
+
 interface UseServerDetailOptions {
   initialHours?: number
   wsTimeoutMinutes?: number
   enabled?: boolean
   onAuthError?: () => void
   onForbiddenError?: () => void
+  onResumeSync?: () => void
 }
 
-// 恢复前台时根据时间窗口决定历史快照新鲜度，避免切标签页高频重复读 D1
+// 根据时间窗口决定历史快照新鲜度，避免切标签页或来回切窗重复读 D1
 function historyFreshnessMs(hours: number): number {
   if (hours <= 1) return 30_000
   if (hours <= 24) return 120_000
@@ -48,6 +57,7 @@ export function useServerDetail(
     enabled = true,
     onAuthError,
     onForbiddenError,
+    onResumeSync,
   }: UseServerDetailOptions = {}
 ) {
   const [server, setServer] = React.useState<Server | null>(null)
@@ -71,16 +81,25 @@ export function useServerDetail(
   const historyAbortRef = React.useRef<AbortController | null>(null)
   const hoursRef = React.useRef(hours)
   const historyTickRef = React.useRef(historyReloadTick)
+  const lastForcedTickRef = React.useRef(historyReloadTick)
+  const historyStateKeyRef = React.useRef('')
   const historyMetaRef = React.useRef<{
     key: string
     fetchedAt: number | null
     error: string | null
   }>({ key: '', fetchedAt: null, error: null })
+  // 详情生命周期内的时间窗口内存缓存（按 id:hours 键控，来回切换命中 TTL 直接复用）
+  const historyCacheRef = React.useRef<Map<string, CachedHistoryEntry>>(
+    new Map()
+  )
+  // HTTP 历史请求飞行期间暂存的 WS 实时点，返回后合并入曲线避免丢点
+  const pendingHistoryPointsRef = React.useRef<HistoryPoint[]>([])
   const hasServerRef = React.useRef(false)
   // 若 WS 首包比 HTTP 快照更早到达，暂存并在 HTTP 返回后立即合并，避免首包丢失
   const pendingSamplesRef = React.useRef<Sample[]>([])
   const onAuthErrorRef = React.useRef(onAuthError)
   const onForbiddenErrorRef = React.useRef(onForbiddenError)
+  const onResumeSyncRef = React.useRef(onResumeSync)
 
   React.useEffect(() => {
     hoursRef.current = hours
@@ -91,6 +110,7 @@ export function useServerDetail(
   }, [historyReloadTick])
 
   React.useEffect(() => {
+    historyStateKeyRef.current = historyState.key
     historyMetaRef.current = {
       key: historyState.key,
       fetchedAt: historyState.fetchedAt,
@@ -99,16 +119,16 @@ export function useServerDetail(
   }, [historyState.key, historyState.fetchedAt, historyState.error])
 
   React.useEffect(() => {
-    hasServerRef.current = server !== null
-  }, [server])
-
-  React.useEffect(() => {
     onAuthErrorRef.current = onAuthError
   }, [onAuthError])
 
   React.useEffect(() => {
     onForbiddenErrorRef.current = onForbiddenError
   }, [onForbiddenError])
+
+  React.useEffect(() => {
+    onResumeSyncRef.current = onResumeSync
+  }, [onResumeSync])
 
   const loadServerSnapshot = React.useCallback(
     (options: { silent?: boolean } = {}) => {
@@ -121,7 +141,8 @@ export function useServerDetail(
       fetchServer(id, { signal: controller.signal })
         .then((data) => {
           if (seq !== serverSeqRef.current || controller.signal.aborted) return
-          // 在状态更新器外部取出缓存样本，确保 updater 纯净且可重放
+          // 同步置位 hasServerRef，彻底消除 HTTP resolve 与 effect 提交之间的微秒级首包缓存窗口
+          hasServerRef.current = true
           const pending =
             pendingSamplesRef.current.length > 0
               ? pendingSamplesRef.current.splice(0)
@@ -176,15 +197,44 @@ export function useServerDetail(
       const { silent = false, force = false } = options
       const targetKey = `${id}:${targetHours}`
       const targetTick = options.tick ?? historyTickRef.current
+      const ttl = historyFreshnessMs(targetHours)
+      const now = Date.now()
       const meta = historyMetaRef.current
 
+      // 同窗口仍在 TTL 内且无错：跳过重复请求
       if (
         !force &&
         meta.key === targetKey &&
         !meta.error &&
         meta.fetchedAt !== null &&
-        Date.now() - meta.fetchedAt < historyFreshnessMs(targetHours)
+        now - meta.fetchedAt < ttl
       ) {
+        return
+      }
+
+      // 切换回刚看过的历史窗口且仍在内存缓存 TTL 内：跳过 D1 查询，通过微任务提交复用缓存
+      const cached = !force ? historyCacheRef.current.get(targetKey) : undefined
+      if (cached && now - cached.fetchedAt < ttl) {
+        historyAbortRef.current?.abort()
+        const seq = ++historySeqRef.current
+        const buffered =
+          targetHours <= 24 ? pendingHistoryPointsRef.current : []
+        const data =
+          buffered.length > 0
+            ? mergeHistoryPoints(cached.data, buffered, targetHours * 3_600_000)
+            : cached.data
+        const cachedFetchedAt = cached.fetchedAt
+        queueMicrotask(() => {
+          if (seq !== historySeqRef.current) return
+          historyStateKeyRef.current = targetKey
+          setHistoryState({
+            key: targetKey,
+            tick: targetTick,
+            data,
+            fetchedAt: cachedFetchedAt,
+            error: null,
+          })
+        })
         return
       }
 
@@ -198,30 +248,34 @@ export function useServerDetail(
           if (seq !== historySeqRef.current || controller.signal.aborted) return
           const httpRows = Array.isArray(rows) ? rows : []
           const fetchedAt = Date.now()
+          const windowMs = targetHours <= 24 ? targetHours * 3_600_000 : undefined
+          const buffered =
+            targetHours <= 24 && pendingHistoryPointsRef.current.length > 0
+              ? pendingHistoryPointsRef.current.splice(0)
+              : []
           setHistoryState((prev) => {
-            // 若 HTTP 请求期间 WS 已追加更新的实时点，按时间戳合并保留，绝不回滚覆盖
             let merged = httpRows
-            if (
-              prev.key === targetKey &&
-              !prev.error &&
-              prev.data.length > 0 &&
-              targetHours <= 24
-            ) {
+            // 合并请求飞行期间缓存的 WS 实时点 + 既有窗口内比 HTTP 响应更新的实时点
+            if (targetHours <= 24) {
               const latestHttpTs = httpRows.reduce(
                 (max, row) => (row.timestamp > max ? row.timestamp : max),
                 Number.NEGATIVE_INFINITY
               )
-              const newerWsPoints = prev.data.filter(
-                (pt) => pt.timestamp >= latestHttpTs
-              )
-              if (newerWsPoints.length > 0) {
-                merged = mergeHistoryPoints(
-                  httpRows,
-                  newerWsPoints,
-                  targetHours * 3_600_000
-                )
+              const extraPoints: HistoryPoint[] = []
+              if (prev.key === targetKey && !prev.error && prev.data.length > 0) {
+                for (const pt of prev.data) {
+                  if (pt.timestamp >= latestHttpTs) extraPoints.push(pt)
+                }
+              }
+              for (const pt of buffered) {
+                if (pt.timestamp >= latestHttpTs) extraPoints.push(pt)
+              }
+              if (extraPoints.length > 0) {
+                merged = mergeHistoryPoints(httpRows, extraPoints, windowMs)
               }
             }
+            historyCacheRef.current.set(targetKey, { data: merged, fetchedAt })
+            historyStateKeyRef.current = targetKey
             return {
               key: targetKey,
               tick: targetTick,
@@ -271,12 +325,14 @@ export function useServerDetail(
     }
   }, [enabled, loadServerSnapshot])
 
-  // 首次或切换时间窗口/手动刷新时拉取历史曲线
+  // 首次或切换时间窗口/手动刷新时拉取历史曲线（切回近期看过的窗口复用缓存，仅手动刷新强制重拉）
   React.useEffect(() => {
     if (!enabled) return
+    const isManualReload = historyReloadTick !== lastForcedTickRef.current
+    lastForcedTickRef.current = historyReloadTick
     loadHistorySnapshot(hours, {
       silent: false,
-      force: true,
+      force: isManualReload,
       tick: historyReloadTick,
     })
     return () => {
@@ -316,7 +372,7 @@ export function useServerDetail(
         })
       }
 
-      // 短/中时间窗口（<= 24h）将实时样本平滑追加到历史曲线，盯盘无需手动刷新
+      // 短/中时间窗口（<= 24h）将实时样本平滑追加到历史曲线；若目标窗口尚在加载，则先暂存待合并
       const currentHours = hoursRef.current
       if (currentHours <= 24) {
         const addedPoints: HistoryPoint[] = []
@@ -337,26 +393,51 @@ export function useServerDetail(
         if (addedPoints.length > 0) {
           const targetKey = `${id}:${currentHours}`
           const windowMs = currentHours * 3_600_000
-          setHistoryState((prev) => {
-            if (prev.key !== targetKey || prev.error) return prev
-            return {
-              ...prev,
-              data: mergeHistoryPoints(prev.data, addedPoints, windowMs),
-              fetchedAt: Date.now(),
-            }
-          })
+          if (historyStateKeyRef.current !== targetKey) {
+            pendingHistoryPointsRef.current = [
+              ...pendingHistoryPointsRef.current,
+              ...addedPoints,
+            ].slice(-60)
+          } else {
+            setHistoryState((prev) => {
+              if (prev.key !== targetKey || prev.error) return prev
+              const nextData = mergeHistoryPoints(
+                prev.data,
+                addedPoints,
+                windowMs
+              )
+              const nextFetchedAt = Date.now()
+              historyCacheRef.current.set(targetKey, {
+                data: nextData,
+                fetchedAt: nextFetchedAt,
+              })
+              return {
+                ...prev,
+                data: nextData,
+                fetchedAt: nextFetchedAt,
+              }
+            })
+          }
         }
       }
     },
     [id]
   )
 
-  const handleResume = React.useCallback(() => {
-    loadServerSnapshot({ silent: true })
-    loadHistorySnapshot(hoursRef.current, { silent: true, force: false })
-  }, [loadServerSnapshot, loadHistorySnapshot])
+  const handleResume = React.useCallback(
+    (reason: ResumeReason) => {
+      onResumeSyncRef.current?.()
+      loadServerSnapshot({ silent: true })
+      // 异常断线自动重连成功后强制补齐缺失历史，避免断网期间在图表与断线分析里留下假空档
+      loadHistorySnapshot(hoursRef.current, {
+        silent: true,
+        force: reason === 'reconnect',
+      })
+    },
+    [loadServerSnapshot, loadHistorySnapshot]
+  )
 
-  const { connection, pausedAt, reconnect } = useMonitorSocket({
+  const { connection, frozenAt, reconnect } = useMonitorSocket({
     path: `/api/ws?subscribe=${encodeURIComponent(id)}`,
     enabled,
     timeoutMinutes: wsTimeoutMinutes,
@@ -374,6 +455,7 @@ export function useServerDetail(
   const retryServer = React.useCallback(() => {
     setServerLoading(true)
     setServerError(null)
+    onResumeSyncRef.current?.()
     loadServerSnapshot({ silent: false })
   }, [loadServerSnapshot])
 
@@ -392,7 +474,7 @@ export function useServerDetail(
     hours,
     setHours,
     connection,
-    pausedAt,
+    frozenAt,
     reconnect,
     retryServer,
     retryHistory,

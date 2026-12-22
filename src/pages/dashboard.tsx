@@ -84,7 +84,7 @@ export function Dashboard() {
     loading,
     error,
     connection,
-    pausedAt,
+    frozenAt,
     lastSyncAt,
     retryLoad,
     reconnect,
@@ -146,8 +146,8 @@ export function Dashboard() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [query, setQuery])
 
-  // 暂停连接时冻结用户观察时钟（而非覆盖节点真实心跳），避免离线节点误判在线或在线节点被判离线
-  const statusClock = pausedAt ?? now
+  // 主动暂停或本地异常断连时冻结观察时钟（保留节点真实心跳），避免本地失联把全站判成离线
+  const statusClock = frozenAt ?? now
 
   // 统一基于分层时钟计算在线状态，避免 React.memo 卡片状态滞后
   const onlineMap = React.useMemo(() => {
@@ -202,9 +202,10 @@ export function Dashboard() {
     return list
   }, [sorted, group, region, status, deferredQuery, onlineMap])
 
-  // 单次遍历计算汇总指标
+  // 单次遍历计算汇总指标（仅用存在有效 CPU 样本的在线节点计算平均 CPU，避免缺测拉低均值）
   const summary = React.useMemo(() => {
     let onlineCount = 0
+    let cpuCount = 0
     let cpuSum = 0
     let speedIn = 0
     let speedOut = 0
@@ -215,7 +216,10 @@ export function Dashboard() {
       netTx += s.net_tx ?? 0
       if (onlineMap.get(s.id)) {
         onlineCount += 1
-        cpuSum += s.cpu ?? 0
+        if (typeof s.cpu === 'number' && Number.isFinite(s.cpu)) {
+          cpuSum += s.cpu
+          cpuCount += 1
+        }
         speedIn += s.net_in_speed ?? 0
         speedOut += s.net_out_speed ?? 0
       }
@@ -227,7 +231,7 @@ export function Dashboard() {
       speedOut,
       netRx,
       netTx,
-      avgCpu: onlineCount > 0 ? cpuSum / onlineCount : 0,
+      avgCpu: cpuCount > 0 ? cpuSum / cpuCount : 0,
     }
   }, [servers, onlineMap])
 
@@ -358,26 +362,31 @@ export function Dashboard() {
     return <DashboardSkeleton view={view} />
   }
 
+  const isEmptyList = servers.length === 0 && !loading && !error
   const headerSubtitle = (
     <span className="inline-flex items-center gap-1.5">
       <span
         className={
-          connection === 'connected'
-            ? 'inline-block size-1.5 rounded-full bg-[var(--status-online-dot)]'
-            : connection === 'disconnected'
-              ? 'inline-block size-1.5 rounded-full bg-destructive'
-              : 'inline-block size-1.5 rounded-full bg-warning'
+          isEmptyList
+            ? 'inline-block size-1.5 rounded-full bg-muted-foreground/50'
+            : connection === 'connected'
+              ? 'inline-block size-1.5 rounded-full bg-[var(--status-online-dot)]'
+              : connection === 'disconnected'
+                ? 'inline-block size-1.5 rounded-full bg-destructive'
+                : 'inline-block size-1.5 rounded-full bg-warning'
         }
         aria-hidden="true"
       />
       <span aria-live="polite">
-        {connection === 'connected'
-          ? '实时连接'
-          : connection === 'connecting'
-            ? '连接中'
-            : connection === 'paused'
-              ? '快照已暂停'
-              : '已断开'}
+        {isEmptyList
+          ? '暂无节点'
+          : connection === 'connected'
+            ? '实时连接'
+            : connection === 'connecting'
+              ? '连接中'
+              : connection === 'paused'
+                ? '快照已暂停'
+                : '已断开 · 快照已冻结'}
       </span>
       {lastSyncAt ? <span>· {timeAgo(lastSyncAt, now)}</span> : null}
     </span>
@@ -442,7 +451,7 @@ export function Dashboard() {
         status={status}
         onStatusChange={setStatus}
         connection={connection}
-        onReconnect={reconnect}
+        onReconnect={servers.length === 0 ? retryLoad : reconnect}
         loading={loading}
       />
 

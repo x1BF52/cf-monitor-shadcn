@@ -81,7 +81,11 @@ describe('finance & format consistency', () => {
       ),
       0
     )
-    // 超长期（>100 年）买断按原价计入，并显示为「永久」
+    // 超长期（>100 个自然年）买断按原价计入，并显示为「永久」；验证严格日历百年边界（含闰日）
+    const calBase = new Date(2026, 0, 1, 12, 0, 0).getTime()
+    assert.notEqual(formatExpiry('2125-12-25', calBase).text, '永久')
+    assert.notEqual(formatExpiry('2125-12-31', calBase).text, '永久')
+    assert.equal(formatExpiry('2126-01-01', calBase).text, '永久')
     assert.equal(formatExpiry('2150-01-01', now).text, '永久')
     assert.equal(
       remainingValueCNY(

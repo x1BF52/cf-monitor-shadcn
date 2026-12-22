@@ -86,6 +86,7 @@ export interface CarrierBucket {
   ping: number | null
   loss: number | null
   level: HealthLevel
+  timeout?: boolean
 }
 
 export interface CarrierSummary {
@@ -243,6 +244,7 @@ export function buildCarrierBuckets(
         ping: null,
         loss: liveLoss,
         level: 'bad',
+        timeout: true,
       }
     } else if (livePing !== null || liveLoss !== null) {
       emptyBuckets[bucketCount - 1] = {
@@ -292,16 +294,17 @@ export function buildCarrierBuckets(
       }
     }
 
-    const level =
-      i === bucketCount - 1 && options?.liveTimeout
-        ? 'bad'
-        : combineBucketLevel(ping, loss)
+    const isLiveTimeoutBucket = i === bucketCount - 1 && Boolean(options?.liveTimeout)
+    const level = isLiveTimeoutBucket
+      ? 'bad'
+      : combineBucketLevel(ping, loss)
 
     buckets.push({
       ts: slotTs,
       ping,
       loss,
       level,
+      timeout: isLiveTimeoutBucket || undefined,
     })
   }
   return buckets

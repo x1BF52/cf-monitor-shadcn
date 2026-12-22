@@ -5,6 +5,7 @@ import { parseWsBatchUpdate } from '@/lib/server-sync'
 import type { WsBatchUpdate } from '@/lib/types'
 
 export type ConnectionState = 'connecting' | 'connected' | 'paused' | 'disconnected'
+export type ResumeReason = 'visibility' | 'manual' | 'reconnect'
 
 const BASE_RETRY_MS = 3_000
 const MAX_RETRY_MS = 30_000
@@ -21,8 +22,8 @@ interface UseMonitorSocketOptions {
   timeoutMinutes?: number
   /** 经 1 秒批处理节流合并后的 batchUpdate 回调 */
   onFlush: (batches: WsBatchUpdate[]) => void
-  /** 页面从后台切回前台时的恢复回调（通常用于静默拉取最新 HTTP 快照） */
-  onResume?: () => void
+  /** 恢复同步回调（切回前台、手动重连、异常断线自动重连成功时触发） */
+  onResume?: (reason: ResumeReason) => void
 }
 
 export function useMonitorSocket({
@@ -36,7 +37,8 @@ export function useMonitorSocket({
   const [connection, setConnection] = React.useState<ConnectionState>(
     enabled ? 'connecting' : 'disconnected'
   )
-  const [pausedAt, setPausedAt] = React.useState<number | null>(null)
+  // 主动暂停或本地异常断连时冻结观察时钟，防止把本地失联误判为全站服务器离线
+  const [frozenAt, setFrozenAt] = React.useState<number | null>(null)
 
   const enabledRef = React.useRef(enabled)
   const timeoutMinutesRef = React.useRef(timeoutMinutes)
@@ -82,6 +84,7 @@ export function useMonitorSocket({
     let lastFlushAt = 0
     let closedByUs = false
     let retryAttempt = 0
+    let needsRecoverySync = false
 
     const clearReconnect = () => {
       if (reconnectTimer) {
@@ -130,13 +133,16 @@ export function useMonitorSocket({
         timeoutTimer = setTimeout(() => {
           if (ws === socket) {
             flushPending()
-            cleanupWs('paused')
+            cleanupWs('paused', true)
           }
         }, minutes * 60_000)
       }
     }
 
-    const cleanupWs = (nextState: ConnectionState = 'disconnected') => {
+    const cleanupWs = (
+      nextState: ConnectionState = 'disconnected',
+      freezeClock = false
+    ) => {
       clearReconnect()
       clearTimeoutTimer()
       clearFlushTimer()
@@ -152,7 +158,11 @@ export function useMonitorSocket({
         }
       }
       setConnection(nextState)
-      setPausedAt(nextState === 'paused' ? Date.now() : null)
+      if (freezeClock) {
+        setFrozenAt((prev) => prev ?? Date.now())
+      } else {
+        setFrozenAt(null)
+      }
     }
 
     const connect = () => {
@@ -167,7 +177,6 @@ export function useMonitorSocket({
       }
       closedByUs = false
       setConnection('connecting')
-      setPausedAt(null)
       const socket = new WebSocket(wsUrl(path))
       ws = socket
       socket.onopen = () => {
@@ -179,8 +188,11 @@ export function useMonitorSocket({
           }
           return
         }
+        const wasRecovering = needsRecoverySync
+        needsRecoverySync = false
         retryAttempt = 0
         setConnection('connected')
+        setFrozenAt(null)
         const payload = buildSubscribeRef.current?.()
         if (payload !== null && payload !== undefined) {
           try {
@@ -188,6 +200,9 @@ export function useMonitorSocket({
           } catch {
             /* noop */
           }
+        }
+        if (wasRecovering) {
+          onResumeRef.current?.('reconnect')
         }
         scheduleDisconnectTimeout(socket)
       }
@@ -210,6 +225,9 @@ export function useMonitorSocket({
         clearTimeoutTimer()
         setConnection('disconnected')
         if (closedByUs || document.hidden || !enabledRef.current) return
+        // 本地异常断连：冻结观察时钟，并在后续自动重连成功后补偿 HTTP 快照
+        needsRecoverySync = true
+        setFrozenAt((prev) => prev ?? Date.now())
         const backoff = Math.min(
           MAX_RETRY_MS,
           BASE_RETRY_MS * Math.pow(2, retryAttempt)
@@ -229,7 +247,10 @@ export function useMonitorSocket({
     }
 
     connectRef.current = connect
-    disconnectRef.current = () => cleanupWs('disconnected')
+    disconnectRef.current = () => {
+      needsRecoverySync = false
+      cleanupWs('disconnected', false)
+    }
     rescheduleTimeoutRef.current = () => {
       if (ws && ws.readyState === WebSocket.OPEN) {
         scheduleDisconnectTimeout(ws)
@@ -239,9 +260,10 @@ export function useMonitorSocket({
     const onVisibility = () => {
       if (document.hidden) {
         flushPending()
-        cleanupWs('disconnected')
+        cleanupWs('disconnected', true)
       } else if (enabledRef.current) {
-        onResumeRef.current?.()
+        needsRecoverySync = false
+        onResumeRef.current?.('visibility')
         connect()
       }
     }
@@ -252,15 +274,15 @@ export function useMonitorSocket({
     document.addEventListener('visibilitychange', onVisibility)
     return () => {
       document.removeEventListener('visibilitychange', onVisibility)
-      cleanupWs('disconnected')
+      cleanupWs('disconnected', false)
     }
   }, [path])
 
   const reconnect = React.useCallback(() => {
     if (!enabledRef.current) return
-    onResumeRef.current?.()
+    onResumeRef.current?.('manual')
     connectRef.current()
   }, [])
 
-  return { connection, pausedAt, reconnect }
+  return { connection, frozenAt, reconnect }
 }

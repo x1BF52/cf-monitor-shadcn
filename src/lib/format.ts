@@ -1,5 +1,5 @@
 // 数值格式化工具。CF-Server-Monitor 的内存 / 磁盘单位为 MB，网络速率为 B/s。
-import { parseExpiryEndMs, parsePriceInfo } from './finance.ts'
+import { isPermanentExpiry, parseExpiryEndMs, parsePriceInfo } from './finance.ts'
 export { filterDisplayTags, parseServerTags } from './server-tags.ts'
 
 const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'] as const
@@ -272,8 +272,8 @@ export function formatExpiry(
     return { text: '今日到期', tone: 'warning', daysLeft: 0 }
   }
   const days = Math.floor(diffMs / MS_PER_DAY)
-  // 超长期（>100 年）买断节点展示为「永久」，与剩余价值口径保持一致
-  if (diffMs / (MS_PER_DAY * 365) > 100) {
+  // 超长期（>100 个自然年）买断节点展示为「永久」，与剩余价值口径完全一致
+  if (isPermanentExpiry(endMs, now)) {
     return { text: '永久', tone: 'muted', daysLeft: days }
   }
   if (days <= 30) {

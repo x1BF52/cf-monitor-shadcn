@@ -230,7 +230,11 @@ export function SummaryBar({
               className="h-6 px-2 text-xs text-primary"
             >
               <RefreshCw className="size-3" />
-              {connection === 'paused' ? '实时已暂停 · 点击恢复' : '重新连接'}
+              {total === 0
+                ? '刷新列表'
+                : connection === 'paused'
+                  ? '实时已暂停 · 点击恢复'
+                  : '重新连接'}
             </Button>
           )}
         </div>

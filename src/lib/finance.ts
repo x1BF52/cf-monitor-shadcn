@@ -408,6 +408,25 @@ function billingCycleDays(server: { billing_cycle?: string }): number {
   return Number.isFinite(numeric) && numeric > 0 ? numeric : 0
 }
 
+// 按本地日历精确判断是否超过 100 个自然年（避免按 365 天估算产生约 24 天闰日偏差）
+export function isPermanentExpiry(
+  expiredAtMs: number,
+  now = Date.now()
+): boolean {
+  if (!Number.isFinite(expiredAtMs) || !Number.isFinite(now)) return false
+  const base = new Date(now)
+  const boundary = new Date(
+    base.getFullYear() + LONG_TERM_YEARS,
+    base.getMonth(),
+    base.getDate(),
+    base.getHours(),
+    base.getMinutes(),
+    base.getSeconds(),
+    base.getMilliseconds()
+  ).getTime()
+  return expiredAtMs > boundary
+}
+
 export function remainingValueCNY(
   server: {
     price?: string | number
@@ -425,14 +444,14 @@ export function remainingValueCNY(
 
   const expireDate = String(server.expire_date || '').trim()
   // 无到期日（如按量计费/未填到期日）不虚构剩余价值，与官方默认主题口径一致；
-  // 真正一次性买断的长期节点可通过 >100 年到期日（如 2150-01-01）计入原价。
+  // 真正一次性买断的长期节点可通过 >100 个自然年到期日（如 2150-01-01）计入原价。
   if (!expireDate) return 0
   const expiredAt = parseExpiryEndMs(expireDate)
   if (expiredAt === null) return 0
 
   const diffMs = expiredAt - now
   if (diffMs <= 0) return 0
-  if (diffMs / (MS_PER_DAY * 365) > LONG_TERM_YEARS) return priceCNY
+  if (isPermanentExpiry(expiredAt, now)) return priceCNY
 
   const cycleDays = billingCycleDays(server)
   if (cycleDays <= 0) return 0

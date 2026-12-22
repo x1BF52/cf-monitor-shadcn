@@ -68,10 +68,17 @@ describe('server-sync', () => {
     assert.equal(older.changed, false)
     assert.equal(older.server.cpu, 85)
 
-    // 空样本不得把离线节点误刷回在线
+    // 空样本及仅含 timestamp 的虚假心跳均不得把离线节点误刷回在线
     const empty = applySampleIfNewer(current, { ts: 9_000, data: {} })
     assert.equal(empty.changed, false)
     assert.equal(empty.server.last_updated, 5_000)
+
+    const tsOnly = applySampleIfNewer(current, {
+      ts: 9_000,
+      data: { timestamp: 9_000 },
+    })
+    assert.equal(tsOnly.changed, false)
+    assert.equal(tsOnly.server.last_updated, 5_000)
 
     // 缺少有效时间戳的样本不得用客户端时间伪造心跳
     const noTs = applySampleIfNewer(current, { ts: 0, data: { cpu: 50 } })
