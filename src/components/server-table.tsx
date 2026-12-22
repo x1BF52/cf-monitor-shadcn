@@ -128,16 +128,18 @@ const ServerTableRow = React.memo(function ServerTableRow({
           <Link
             to={`/server/${encodeURIComponent(server.id)}`}
             state={{ fromDashboard: true }}
-            className="min-w-0 flex-1 truncate font-medium hover:underline"
+            className="min-w-0 truncate font-medium hover:underline"
             title={server.name}
           >
             {server.name}
           </Link>
           <ServerGroupTag group={server.server_group} />
         </div>
-        <div className="truncate text-xs text-muted-foreground">
-          {server.region || '—'}
-        </div>
+        {server.region && (
+          <div className="truncate text-xs text-muted-foreground">
+            {server.region}
+          </div>
+        )}
       </TableCell>
       <TableCell>
         <Badge variant={online ? 'success' : 'destructive'}>

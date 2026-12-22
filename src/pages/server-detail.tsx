@@ -385,7 +385,6 @@ function ServerDetailContent({ id }: { id: string }) {
           <h1 className="text-lg font-semibold tracking-tight break-words sm:text-xl">
             {server.name}
           </h1>
-          <ServerGroupTag group={server.server_group} />
           <Badge
             variant={online ? 'success' : 'destructive'}
             className="shrink-0"
@@ -398,6 +397,7 @@ function ServerDetailContent({ id }: { id: string }) {
             )}
             {online ? '在线' : '离线'}
           </Badge>
+          <ServerGroupTag group={server.server_group} size="md" />
         </div>
         <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
           {subtitleParts.map((part, idx) => (

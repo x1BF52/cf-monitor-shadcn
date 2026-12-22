@@ -130,20 +130,19 @@ function ServerCardBase({
       >
       <CardHeader className="px-4 pb-0 sm:px-5">
         <div className="flex items-start justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
             <Flag region={server.region} />
-            <div className="min-w-0">
-              <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
-                <div
-                  className={cn(
-                    'min-w-0 flex-1 truncate font-semibold leading-tight',
-                    !online && 'text-muted-foreground'
-                  )}
-                >
-                  {server.name}
-                </div>
-                <ServerGroupTag group={server.server_group} />
+            <div className="flex min-w-0 items-center gap-1.5">
+              <div
+                className={cn(
+                  'min-w-0 truncate font-semibold leading-tight',
+                  !online && 'text-muted-foreground'
+                )}
+                title={server.name}
+              >
+                {server.name}
               </div>
+              <ServerGroupTag group={server.server_group} />
             </div>
           </div>
           <Badge variant={online ? 'success' : 'destructive'}>

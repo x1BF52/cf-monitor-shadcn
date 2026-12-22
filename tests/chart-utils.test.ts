@@ -10,6 +10,7 @@ import {
 } from '../src/lib/chart-utils.ts'
 import {
   formatGpuInfo,
+  formatGroupTag,
   formatSpeedCompact,
   getUsageTone,
   isFlagEnabled,
@@ -123,5 +124,12 @@ describe('chart-utils & format regressions', () => {
     assert.equal(formatGpuInfo('[]'), '')
     assert.equal(parseBootTimeMs('1797656397822'), 1797656397822)
     assert.equal(parseBootTimeMs('1700000000'), 1700000000000)
+
+    assert.equal(formatGroupTag(undefined), null)
+    assert.equal(formatGroupTag(''), null)
+    assert.equal(formatGroupTag('   '), null)
+    assert.equal(formatGroupTag('Default'), null)
+    assert.equal(formatGroupTag(' default '), null)
+    assert.equal(formatGroupTag(' 自用 '), '自用')
   })
 })

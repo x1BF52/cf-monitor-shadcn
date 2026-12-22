@@ -325,3 +325,10 @@ export function formatTrafficPercent(percent: number): string {
   if (percent < 1) return `${percent.toFixed(2)}%`
   return `${percent.toFixed(1)}%`
 }
+
+// 默认分组 Default 作为未分类占位值隐藏，仅把自定义分组当作轻量标签展示
+export function formatGroupTag(group?: string | null): string | null {
+  const label = group?.trim()
+  if (!label || label.toLowerCase() === 'default') return null
+  return label
+}

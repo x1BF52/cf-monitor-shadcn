@@ -12,6 +12,7 @@ import { formatCNY } from '@/lib/finance'
 import {
   formatBytes,
   formatExpiry,
+  formatGroupTag,
   formatMB,
   formatPrice,
   formatSpeed,
@@ -136,7 +137,7 @@ function ServerCardCompactBase({
             />
             <MiniFlag region={server.region} />
             <div className="flex min-w-0 items-center gap-1.5">
-              <span className="min-w-0 flex-1 truncate text-sm font-medium text-muted-foreground">
+              <span className="min-w-0 truncate text-sm font-medium text-muted-foreground">
                 {server.name}
               </span>
               <ServerGroupTag group={server.server_group} />
@@ -183,6 +184,7 @@ function ServerCardCompactBase({
   if (showValue && remainingValue > 0) {
     secondaryBilling.push(`余 ${formatCNY(remainingValue)}`)
   }
+  const groupTag = formatGroupTag(server.server_group)
   const hasBillingLine = Boolean(urgentExpiry || secondaryBilling.length > 0)
 
   const hasSubRow =
@@ -209,16 +211,18 @@ function ServerCardCompactBase({
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 items-center gap-1.5">
                 <span
-                  className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight"
+                  className="truncate text-sm font-semibold tracking-tight"
                   title={server.name}
                 >
                   {server.name}
                 </span>
-                <ServerGroupTag group={server.server_group} />
               </div>
-              <div className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-muted-foreground tabular-nums">
+              <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums">
+                {groupTag && (
+                  <ServerGroupTag group={groupTag} className="max-w-16" />
+                )}
                 {hasBillingLine ? (
-                  <span className="truncate">
+                  <span className="min-w-0 truncate">
                     {urgentExpiry && (
                       <span
                         className={cn(
@@ -235,12 +239,12 @@ function ServerCardCompactBase({
                     {secondaryBilling.join(' · ')}
                   </span>
                 ) : (
-                  <>
+                  <span className="flex min-w-0 items-center gap-1">
                     <OsIcon os={server.os} className="size-3 shrink-0" />
                     <span className="truncate">
                       {server.os || '未知系统'}
                     </span>
-                  </>
+                  </span>
                 )}
               </div>
             </div>
