@@ -24,7 +24,7 @@ body:has(#admin-content,#login-overlay){
 /* ===== 0b. 令牌：浅色（纯白画布，对齐 Not Nezha） ===== */
 body.light:has(#admin-content,#login-overlay){
   --nn-bg:#ffffff;--nn-card:#ffffff;--nn-elev:#fafafa;--nn-muted:#f7f7f7;
-  --nn-border:#e5e5e5;--nn-border-strong:#d4d4d4;--nn-fg:#0a0a0a;--nn-fg-2:#737373;
+  --nn-border:#e5e5e5;--nn-border-strong:#d4d4d4;--nn-fg:#0a0a0a;--nn-fg-2:#6b6b6b;
   --nn-primary:#171717;--nn-primary-fg:#fafafa;--nn-ring:rgba(115,115,115,.28);--nn-focus:#737373;
   --nn-pop:0 16px 48px -12px rgba(0,0,0,.16);
   --nn-dot-total:#5b9bd5;--nn-dot-online:#10b981;--nn-dot-offline:#dc2626;
@@ -157,7 +157,7 @@ body:has(#admin-content,#login-overlay) #tab-servers>.alert.alert-info{backgroun
 body:has(#admin-content,#login-overlay) .toolbar{gap:8px;margin-bottom:10px}
 body:has(#admin-content,#login-overlay) .batch-actions{flex-wrap:wrap;gap:8px;margin-bottom:12px}
 /* 桌面端左右分离：添加表单居左 ↔ 自动发现居右；批量编辑/删除/全选居左 ↔ 刷新缓存居右 */
-@media (min-width:769px){
+@media (min-width:768.01px){
   body:has(#admin-content,#login-overlay) .toolbar>.btn:last-child,
   body:has(#admin-content,#login-overlay) .batch-actions>.btn:last-child{margin-left:auto}
 }
@@ -175,6 +175,7 @@ body:has(#admin-content,#login-overlay) .form-input:focus,body:has(#admin-conten
 body:has(#admin-content,#login-overlay) .toolbar-input:focus,body:has(#admin-content,#login-overlay) .toolbar-select:focus{border-color:var(--nn-fg-2);box-shadow:0 0 0 3px var(--nn-ring)}
 body:has(#admin-content,#login-overlay) .form-input.input-invalid,body:has(#admin-content,#login-overlay) .form-select.input-invalid,body:has(#admin-content,#login-overlay) .form-textarea.input-invalid{border-color:var(--accent-red)}
 body:has(#admin-content,#login-overlay) .form-input.input-invalid:focus,body:has(#admin-content,#login-overlay) .form-select.input-invalid:focus,body:has(#admin-content,#login-overlay) .form-textarea.input-invalid:focus{border-color:var(--accent-red);box-shadow:0 0 0 3px rgba(248,113,113,.18);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent-red) 18%,transparent)}
+body:has(#admin-content,#login-overlay) .text-danger{color:var(--accent-red)}
 body:has(#admin-content,#login-overlay) .form-textarea{font-family:var(--nn-mono)}
 body:has(#admin-content,#login-overlay) .form-input:disabled,body:has(#admin-content,#login-overlay) .form-select:disabled,body:has(#admin-content,#login-overlay) .form-textarea:disabled{opacity:.55;cursor:not-allowed}
 body:has(#admin-content,#login-overlay) .form-label{font-weight:500;color:var(--nn-fg)}
@@ -186,6 +187,7 @@ body:has(#admin-content,#login-overlay) .password-toggle:hover{background:var(--
 body:has(#admin-content,#login-overlay) .checkbox-item input[type="checkbox"],body:has(#admin-content,#login-overlay) .checkbox-accent-green,
 body:has(#admin-content,#login-overlay) .server-checkbox,body:has(#admin-content,#login-overlay) .batch-edit-field-toggle input{accent-color:var(--nn-primary)}
 body:has(#admin-content,#login-overlay) .checkbox-item:hover{color:var(--nn-fg)}
+body:has(#admin-content,#login-overlay) .checkbox-item label{overflow-wrap:anywhere}
 
 /* ===== 9. ServerTable（克制中性微标签 + 语义状态胶囊） ===== */
 body:has(#admin-content,#login-overlay) .table-wrapper{border-color:var(--nn-border);border-radius:var(--nn-radius);background:var(--nn-card);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
@@ -264,12 +266,15 @@ body:has(#admin-content,#login-overlay) #tab-theme-store>.settings-section{backg
 body:has(#admin-content,#login-overlay) .theme-current-card,
 body:has(#admin-content,#login-overlay) .theme-list-toolbar,
 body:has(#admin-content,#login-overlay) .theme-custom{background:var(--nn-card);border-color:var(--nn-border);border-radius:var(--nn-radius)}
-@media (min-width:721px){
+@media (min-width:720.01px){
   body:has(#admin-content,#login-overlay) .theme-list-controls .theme-search{margin-left:auto}
 }
 body:has(#admin-content,#login-overlay) .theme-current-thumb{border-radius:6px;background:var(--nn-muted)}
 body:has(#admin-content,#login-overlay) .theme-inuse-badge{border-color:rgba(52,211,153,.35);border-color:color-mix(in srgb,var(--accent-green) 35%,transparent);background:rgba(52,211,153,.1);background:color-mix(in srgb,var(--accent-green) 10%,transparent);font-weight:500}
 body:has(#admin-content,#login-overlay) .theme-current-source-link{color:var(--nn-fg);text-decoration:underline;text-underline-offset:3px}
+body:has(#admin-content,#login-overlay) .theme-current-hint,
+body:has(#admin-content,#login-overlay) .theme-author,
+body:has(#admin-content,#login-overlay) .theme-new-tree{opacity:1;color:var(--nn-fg-2)}
 body:has(#admin-content,#login-overlay) .theme-current-commit,body:has(#admin-content,#login-overlay) .theme-version,body:has(#admin-content,#login-overlay) .theme-new-tree,
 body:has(#admin-content,#login-overlay) .theme-list-count,body:has(#admin-content,#login-overlay) .version-select{font-family:var(--nn-mono)}
 body:has(#admin-content,#login-overlay) .theme-list-title{font-size:13px;font-weight:600}
@@ -367,7 +372,7 @@ body:has(#admin-content,#login-overlay) .admin-link-header:focus-visible,body:ha
 @media (prefers-reduced-motion:reduce){body:has(#admin-content,#login-overlay) *{transition:none!important;animation:none!important}}
 
 /* ===== 18. 响应式（与官方 768 / scoped 720 对齐，只补官方缺口） ===== */
-@media (min-width:769px) and (max-width:1024px){
+@media (min-width:768.01px) and (max-width:1024px){
   body:has(#admin-content,#login-overlay) .settings-grid{grid-template-columns:minmax(0,1fr)}
 }
 @media (max-width:768px){
@@ -398,6 +403,7 @@ body:has(#admin-content,#login-overlay) .admin-link-header:focus-visible,body:ha
   body:has(#admin-content,#login-overlay) .terminal-title{font-size:14px}
   body:has(#admin-content,#login-overlay) .stat-main-value{font-size:18px}
   body:has(#admin-content,#login-overlay) .terminal-header-controls{gap:6px}
+  body:has(#admin-content,#login-overlay) .lang-select{max-width:108px}
   body:has(#admin-content,#login-overlay) .cmd-input{min-width:0}
   body:has(#admin-content,#login-overlay) .modal-dialog{padding:16px;max-width:calc(100vw - 16px)}
   body:has(#admin-content,#login-overlay) .modal-dialog .form-row:not(.mobile-two-row){flex-direction:column;gap:0}
@@ -407,5 +413,10 @@ body:has(#admin-content,#login-overlay) .admin-link-header:focus-visible,body:ha
   body:has(#admin-content,#login-overlay) .toolbar-select-wrapper:has(.toolbar-custom-input) .toolbar-select:not(.toolbar-custom-input){flex:1 1 100%;width:100%;min-width:0}
   body:has(#admin-content,#login-overlay) .toolbar-select-wrapper:has(.toolbar-custom-input) .toolbar-custom-input{flex:1 1 100%;width:100%;min-width:0}
   body:has(#admin-content,#login-overlay) .toolbar-select-wrapper:has(.toolbar-custom-input) .toolbar-select-clear{top:auto;right:8px;bottom:8px;transform:none}
+}
+/* 编辑弹窗复选框行：仅在 481–600px 排成 2×2；≤480px 继续沿用上方单列规则 */
+@media (min-width:480.01px) and (max-width:600px){
+  body:has(#admin-content,#login-overlay) .edit-server-modal .form-row:has(> .form-group .checkbox-item){flex-wrap:wrap}
+  body:has(#admin-content,#login-overlay) .edit-server-modal .form-row:has(> .form-group .checkbox-item)>.form-group{flex:0 0 calc(50% - 6px)}
 }
 </style>
