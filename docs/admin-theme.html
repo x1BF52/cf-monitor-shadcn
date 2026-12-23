@@ -1,10 +1,10 @@
 <style id="not-nezha-admin">
-/* ===== 0. 令牌：深色（默认，对齐 Not Nezha src/index.css） ===== */
+/* ===== 0. 令牌：深色（微冷炭黑面层 + 克制冷蓝强调） ===== */
 body:has(#admin-content,#login-overlay){
-  --nn-bg:#0a0a0a;--nn-card:#171717;--nn-elev:#1f1f1f;--nn-muted:#262626;
-  --nn-border:rgba(255,255,255,.11);--nn-border-strong:rgba(255,255,255,.18);
-  --nn-fg:#fafafa;--nn-fg-2:#a3a3a3;--nn-primary:#e5e5e5;--nn-primary-fg:#171717;
-  --nn-ring:rgba(163,163,163,.35);--nn-focus:#a3a3a3;--nn-radius:12px;--nn-radius-sm:8px;
+  --nn-bg:#0b0c10;--nn-card:#14161b;--nn-elev:#1b1e25;--nn-muted:#232732;
+  --nn-border:rgba(255,255,255,.1);--nn-border-strong:rgba(255,255,255,.18);
+  --nn-fg:#f4f6fa;--nn-fg-2:#9ca3af;--nn-primary:#2563eb;--nn-primary-hover:#1d4ed8;--nn-primary-fg:#ffffff;
+  --nn-accent:#60a5fa;--nn-ring:rgba(96,165,250,.28);--nn-focus:#60a5fa;--nn-radius:12px;--nn-radius-sm:8px;
   --nn-pop:0 16px 48px -12px rgba(0,0,0,.55);
   --nn-dot-total:#60a5fa;--nn-dot-online:#34d399;--nn-dot-offline:#f87171;
   --nn-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
@@ -14,35 +14,36 @@ body:has(#admin-content,#login-overlay){
   --text-primary:var(--nn-fg)!important;--text-secondary:var(--nn-fg-2)!important;--text-muted:var(--nn-fg-2)!important;
   --accent-green:#34d399!important;--accent-blue:#60a5fa!important;--accent-purple:#a78bfa!important;--accent-pink:#f472b6!important;
   --accent-yellow:#fbbf24!important;--accent-red:#f87171!important;--accent-cyan:#2dd4bf!important;--load-mid-color:var(--accent-yellow)!important;
-  --input-bg:var(--nn-bg)!important;--input-border:rgba(255,255,255,.15)!important;
-  --color-inherit:#171717!important;--color-active:#fafafa!important;
+  --input-bg:#0e1015!important;--input-border:rgba(255,255,255,.15)!important;
+  --color-inherit:#14161b!important;--color-active:#f4f6fa!important;
   --terminal-font:ui-sans-serif,system-ui,-apple-system,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
   --icon-color:var(--nn-fg)!important;
   color-scheme:dark;background-color:var(--nn-bg)!important;background-image:none!important;color:var(--nn-fg);
   font-family:var(--terminal-font);-webkit-font-smoothing:antialiased;
 }
-/* ===== 0b. 令牌：浅色（纯白画布，对齐 Not Nezha） ===== */
+/* ===== 0b. 令牌：浅色（微冷浅灰画布 + 纯白浮卡 + 克制冷蓝强调） ===== */
 body.light:has(#admin-content,#login-overlay){
-  --nn-bg:#ffffff;--nn-card:#ffffff;--nn-elev:#fafafa;--nn-muted:#f7f7f7;
-  --nn-border:#e5e5e5;--nn-border-strong:#d4d4d4;--nn-fg:#0a0a0a;--nn-fg-2:#6b6b6b;
-  --nn-primary:#171717;--nn-primary-fg:#fafafa;--nn-ring:rgba(115,115,115,.28);--nn-focus:#737373;
-  --nn-pop:0 16px 48px -12px rgba(0,0,0,.16);
+  --nn-bg:#f4f5f7;--nn-card:#ffffff;--nn-elev:#f8f9fb;--nn-muted:#eef0f4;
+  --nn-border:#e4e6eb;--nn-border-strong:#cfd4dd;--nn-fg:#0f172a;--nn-fg-2:#5b6472;
+  --nn-primary:#2563eb;--nn-primary-hover:#1d4ed8;--nn-primary-fg:#ffffff;
+  --nn-accent:#2563eb;--nn-ring:rgba(37,99,235,.2);--nn-focus:#2563eb;
+  --nn-pop:0 16px 48px -12px rgba(15,23,42,.14);
   --nn-dot-total:#5b9bd5;--nn-dot-online:#10b981;--nn-dot-offline:#dc2626;
   --accent-green:#047857!important;--accent-blue:#2563eb!important;--accent-purple:#7c3aed!important;--accent-pink:#db2777!important;
   --accent-yellow:#92400e!important;--accent-red:#b91c1c!important;--accent-cyan:#0d9488!important;--load-mid-color:var(--accent-yellow)!important;
-  --input-bg:#ffffff!important;--input-border:#e5e5e5!important;
-  --color-inherit:#fafafa!important;--color-active:#0a0a0a!important;
+  --input-bg:#ffffff!important;--input-border:#d5dae2!important;
+  --color-inherit:#f8f9fb!important;--color-active:#0f172a!important;
   color-scheme:light;
 }
 
 /* ===== 1. 去 CRT 扫描线 / 移动端壁纸 / Mikus 樱花层 / 霓虹阴影 ===== */
-html:has(#admin-content,#login-overlay){background-color:#0a0a0a!important}
-html:has(body.light):has(#admin-content,#login-overlay){background-color:#ffffff!important}
+html:has(#admin-content,#login-overlay){background-color:#0b0c10!important}
+html:has(body.light):has(#admin-content,#login-overlay){background-color:#f4f5f7!important}
 body:has(#admin-content,#login-overlay)::before,body:has(#admin-content,#login-overlay)::after{display:none!important}
 body:has(#admin-content,#login-overlay) .mikus-global-sakura{display:none!important}
 body:has(#admin-content,#login-overlay) .panel-title,body:has(#admin-content,#login-overlay) .stat-main-value{text-shadow:none}
-html:has(#admin-content,#login-overlay){--nn-scrollbar-track:#0a0a0a;--nn-scrollbar-thumb:rgba(255,255,255,.2);--nn-scrollbar-thumb-hover:rgba(255,255,255,.32);scrollbar-width:thin;scrollbar-color:var(--nn-scrollbar-thumb) var(--nn-scrollbar-track)}
-html:has(body.light):has(#admin-content,#login-overlay){--nn-scrollbar-track:#ffffff;--nn-scrollbar-thumb:#d4d4d4;--nn-scrollbar-thumb-hover:#a3a3a3;scrollbar-width:thin;scrollbar-color:var(--nn-scrollbar-thumb) var(--nn-scrollbar-track)}
+html:has(#admin-content,#login-overlay){--nn-scrollbar-track:#0b0c10;--nn-scrollbar-thumb:rgba(255,255,255,.2);--nn-scrollbar-thumb-hover:rgba(255,255,255,.32);scrollbar-width:thin;scrollbar-color:var(--nn-scrollbar-thumb) var(--nn-scrollbar-track)}
+html:has(body.light):has(#admin-content,#login-overlay){--nn-scrollbar-track:#f4f5f7;--nn-scrollbar-thumb:#cbd2dc;--nn-scrollbar-thumb-hover:#9aa4b2;scrollbar-width:thin;scrollbar-color:var(--nn-scrollbar-thumb) var(--nn-scrollbar-track)}
 body:has(#admin-content,#login-overlay){scrollbar-width:thin;scrollbar-color:var(--nn-scrollbar-thumb) transparent}
 html:has(#admin-content,#login-overlay)::-webkit-scrollbar{width:8px;height:8px}
 html:has(#admin-content,#login-overlay)::-webkit-scrollbar-track{background:var(--nn-scrollbar-track)}
@@ -127,7 +128,7 @@ body:has(#admin-content,#login-overlay) .tab-btn{
 }
 body:has(#admin-content,#login-overlay) .tab-btn::before{display:none}
 body:has(#admin-content,#login-overlay) .tab-btn:hover{background:transparent;color:var(--nn-fg)}
-body:has(#admin-content,#login-overlay) .tab-btn.active{background:var(--nn-card);color:var(--nn-fg);font-weight:500;box-shadow:0 1px 2px rgba(0,0,0,.1)}
+body:has(#admin-content,#login-overlay) .tab-btn.active{background:var(--nn-card);color:var(--nn-accent);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
 
 /* ===== 6. 按钮（扁平细边线，无常态阴影） ===== */
 body:has(#admin-content,#login-overlay) .btn{
@@ -141,9 +142,10 @@ body:has(#admin-content,#login-overlay) .btn-lg{padding:8px 16px}
 body:has(#admin-content,#login-overlay) .btn-icon{padding:4px 7px;min-width:30px;border-color:transparent;background:transparent}
 body:has(#admin-content,#login-overlay) .btn-icon:hover:not(:disabled){background:var(--nn-muted);border-color:var(--nn-border)}
 body:has(#admin-content,#login-overlay) .btn-primary{background:var(--nn-primary);border-color:var(--nn-primary);color:var(--nn-primary-fg)}
-body:has(#admin-content,#login-overlay) .btn-primary:hover:not(:disabled){background:var(--nn-primary);background:color-mix(in srgb,var(--nn-primary) 90%,var(--nn-bg));border-color:var(--nn-primary)}
+body:has(#admin-content,#login-overlay) .btn-primary:hover:not(:disabled){background:var(--nn-primary-hover);border-color:var(--nn-primary-hover)}
 body:has(#admin-content,#login-overlay) .btn-green:hover:not(:disabled){color:var(--accent-green);border-color:rgba(52,211,153,.35);border-color:color-mix(in srgb,var(--accent-green) 35%,transparent)}
-body:has(#admin-content,#login-overlay) .btn-blue:hover:not(:disabled){color:var(--accent-blue);border-color:rgba(96,165,250,.35);border-color:color-mix(in srgb,var(--accent-blue) 35%,transparent)}
+body:has(#admin-content,#login-overlay) .btn-blue{color:var(--nn-accent);border-color:rgba(59,130,246,.32);border-color:color-mix(in srgb,var(--nn-accent) 32%,transparent)}
+body:has(#admin-content,#login-overlay) .btn-blue:hover:not(:disabled){background:rgba(59,130,246,.08);background:color-mix(in srgb,var(--nn-accent) 8%,var(--nn-card));color:var(--nn-accent);border-color:rgba(59,130,246,.48);border-color:color-mix(in srgb,var(--nn-accent) 48%,transparent)}
 body:has(#admin-content,#login-overlay) .btn-red{color:var(--accent-red);border-color:rgba(248,113,113,.3);border-color:color-mix(in srgb,var(--accent-red) 30%,transparent)}
 body:has(#admin-content,#login-overlay) .btn-icon.btn-red{border-color:transparent}
 body:has(#admin-content,#login-overlay) .btn-red:hover:not(:disabled){background:var(--nn-muted);background:color-mix(in srgb,var(--accent-red) 8%,var(--nn-card));color:var(--accent-red)}
@@ -172,14 +174,14 @@ body:has(#admin-content,#login-overlay) .toolbar-input,body:has(#admin-content,#
 }
 body:has(#admin-content,#login-overlay) select option{background:var(--nn-card);color:var(--nn-fg)}
 body:has(#admin-content,#login-overlay) .form-input:focus,body:has(#admin-content,#login-overlay) .form-select:focus,body:has(#admin-content,#login-overlay) .form-textarea:focus,
-body:has(#admin-content,#login-overlay) .toolbar-input:focus,body:has(#admin-content,#login-overlay) .toolbar-select:focus{border-color:var(--nn-fg-2);box-shadow:0 0 0 3px var(--nn-ring)}
+body:has(#admin-content,#login-overlay) .toolbar-input:focus,body:has(#admin-content,#login-overlay) .toolbar-select:focus{border-color:var(--nn-accent);box-shadow:0 0 0 3px var(--nn-ring)}
 body:has(#admin-content,#login-overlay) .form-input.input-invalid,body:has(#admin-content,#login-overlay) .form-select.input-invalid,body:has(#admin-content,#login-overlay) .form-textarea.input-invalid{border-color:var(--accent-red)}
 body:has(#admin-content,#login-overlay) .form-input.input-invalid:focus,body:has(#admin-content,#login-overlay) .form-select.input-invalid:focus,body:has(#admin-content,#login-overlay) .form-textarea.input-invalid:focus{border-color:var(--accent-red);box-shadow:0 0 0 3px rgba(248,113,113,.18);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent-red) 18%,transparent)}
 body:has(#admin-content,#login-overlay) .text-danger{color:var(--accent-red)}
 body:has(#admin-content,#login-overlay) .form-textarea{font-family:var(--nn-mono)}
 body:has(#admin-content,#login-overlay) .form-input:disabled,body:has(#admin-content,#login-overlay) .form-select:disabled,body:has(#admin-content,#login-overlay) .form-textarea:disabled{opacity:.55;cursor:not-allowed}
-body:has(#admin-content,#login-overlay) .form-label{font-weight:500;color:var(--nn-fg)}
-body:has(#admin-content,#login-overlay) .form-group{margin-bottom:12px}
+body:has(#admin-content,#login-overlay) .form-label{font-weight:500;color:var(--nn-fg-2)}
+body:has(#admin-content,#login-overlay) .form-group{margin-bottom:14px}
 body:has(#admin-content,#login-overlay) .input-clear-btn{color:var(--accent-red);border-radius:50%}
 body:has(#admin-content,#login-overlay) .input-clear-btn:hover{background:transparent;color:var(--accent-red)}
 body:has(#admin-content,#login-overlay) .password-toggle{color:var(--nn-fg-2);border-radius:4px}
@@ -199,7 +201,7 @@ body:has(#admin-content,#login-overlay) .terminal-table tr:hover{background:var(
 body:has(#admin-content,#login-overlay) .drag-handle{color:var(--nn-fg-2)}
 body:has(#admin-content,#login-overlay) .drag-handle:hover{color:var(--nn-fg)}
 body:has(#admin-content,#login-overlay) .server-name-link{color:var(--nn-fg);font-weight:500}
-body:has(#admin-content,#login-overlay) .server-name-link:hover{text-decoration:underline;text-underline-offset:3px}
+body:has(#admin-content,#login-overlay) .server-name-link:hover{color:var(--nn-accent);text-decoration:underline;text-underline-offset:3px}
 body:has(#admin-content,#login-overlay) .flag-img{border-radius:2px}
 /* 不覆盖 .spec-text 常态色，保留 Agent 版本列 .text-green/.text-red 新旧语义提示 */
 body:has(#admin-content,#login-overlay) .note-text,body:has(#admin-content,#login-overlay) .date-text,body:has(#admin-content,#login-overlay) .renewal-text,body:has(#admin-content,#login-overlay) .server-ip-list{color:var(--nn-fg-2)}
@@ -220,17 +222,22 @@ body:has(#admin-content,#login-overlay) .terminal-table td>span.font-bold[style*
 body:has(#admin-content,#login-overlay) .empty-state{color:var(--nn-fg-2)}
 
 /* ===== 10. 设置分组 + sticky 保存栏（不碰 position/bottom） ===== */
-body:has(#admin-content,#login-overlay) .settings-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-body:has(#admin-content,#login-overlay) .settings-section{background:var(--nn-card);border:1px solid var(--nn-border);border-radius:var(--nn-radius);box-shadow:none;min-width:0}
+body:has(#admin-content,#login-overlay) .settings-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+body:has(#admin-content,#login-overlay) .settings-section{background:var(--nn-card);border:1px solid var(--nn-border);border-radius:var(--nn-radius);box-shadow:none;padding:18px 20px;min-width:0}
 body:has(#admin-content,#login-overlay) .form-row>.form-group{min-width:0}
-body:has(#admin-content,#login-overlay) #tab-database .settings-section+.settings-section{margin-top:14px}
-body:has(#admin-content,#login-overlay) .section-title{color:var(--nn-fg);font-size:14px;font-weight:600;letter-spacing:-.01em;text-transform:none}
+body:has(#admin-content,#login-overlay) #tab-database .settings-section+.settings-section{margin-top:16px}
+body:has(#admin-content,#login-overlay) .section-title{
+  color:var(--nn-fg);font-size:14.5px;font-weight:600;letter-spacing:-.01em;text-transform:none;
+  padding-bottom:10px;margin-bottom:16px;border-bottom:1px solid var(--nn-border);
+}
+body:has(#admin-content,#login-overlay) .section-title::before{content:"";width:3px;height:14px;border-radius:999px;background:var(--nn-accent);flex-shrink:0}
 body:has(#admin-content,#login-overlay) .section-title>span:first-child{display:none}
-body:has(#admin-content,#login-overlay) .section-subtitle{color:var(--nn-fg);font-weight:500;text-transform:none;letter-spacing:0}
+body:has(#admin-content,#login-overlay) .section-subtitle{color:var(--nn-fg);font-size:13px;font-weight:600;text-transform:none;letter-spacing:0}
+body:has(#admin-content,#login-overlay) .wss-schedule{background:var(--nn-elev);border:1px solid var(--nn-border);border-radius:var(--nn-radius-sm);padding:12px 14px;margin:4px 0 16px}
 body:has(#admin-content,#login-overlay) .settings-save-bar{
-  background:var(--nn-card);background:color-mix(in srgb,var(--nn-card) 88%,transparent);
+  background:var(--nn-card);background:color-mix(in srgb,var(--nn-card) 90%,transparent);
   -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
-  border-color:var(--nn-border);border-radius:var(--nn-radius);
+  border-color:rgba(59,130,246,.28);border-color:color-mix(in srgb,var(--nn-accent) 28%,var(--nn-border));border-radius:var(--nn-radius);
   box-shadow:0 4px 20px -6px rgba(0,0,0,.18);
 }
 body:has(#admin-content,#login-overlay) .settings-save-hint{color:var(--nn-fg-2)}
@@ -238,8 +245,9 @@ body:has(#admin-content,#login-overlay) .settings-save-hint{color:var(--nn-fg-2)
 body:has(#admin-content,#login-overlay) .resource-alert-header{justify-content:flex-start;gap:8px}
 body:has(#admin-content,#login-overlay) .resource-alert-toggle{flex:0 1 auto}
 body:has(#admin-content,#login-overlay) .resource-alert-header>.btn{margin-left:auto}
-body:has(#admin-content,#login-overlay) .resource-alert-caret{color:var(--nn-fg-2)}
-body:has(#admin-content,#login-overlay) .resource-alert-rule{background:var(--nn-elev);border-color:var(--nn-border);border-radius:var(--nn-radius-sm)}
+body:has(#admin-content,#login-overlay) .resource-alert-caret{color:var(--nn-accent)}
+body:has(#admin-content,#login-overlay) .resource-alert-count{color:var(--nn-accent)}
+body:has(#admin-content,#login-overlay) .resource-alert-rule{background:var(--nn-elev);border-color:var(--nn-border);border-left:2px solid rgba(59,130,246,.45);border-left-color:color-mix(in srgb,var(--nn-accent) 45%,transparent);border-radius:var(--nn-radius-sm)}
 body:has(#admin-content,#login-overlay) .resource-alert-rule-title{color:var(--nn-fg)}
 body:has(#admin-content,#login-overlay) .resource-alert-server-menu{border-radius:var(--nn-radius-sm);box-shadow:var(--nn-pop)}
 body:has(#admin-content,#login-overlay) .wss-hour-option span{border-radius:6px}
@@ -271,7 +279,7 @@ body:has(#admin-content,#login-overlay) .theme-custom{background:var(--nn-card);
 }
 body:has(#admin-content,#login-overlay) .theme-current-thumb{border-radius:6px;background:var(--nn-muted)}
 body:has(#admin-content,#login-overlay) .theme-inuse-badge{border-color:rgba(52,211,153,.35);border-color:color-mix(in srgb,var(--accent-green) 35%,transparent);background:rgba(52,211,153,.1);background:color-mix(in srgb,var(--accent-green) 10%,transparent);font-weight:500}
-body:has(#admin-content,#login-overlay) .theme-current-source-link{color:var(--nn-fg);text-decoration:underline;text-underline-offset:3px}
+body:has(#admin-content,#login-overlay) .theme-current-source-link{color:var(--nn-accent);text-decoration:underline;text-underline-offset:3px}
 body:has(#admin-content,#login-overlay) .theme-current-hint,
 body:has(#admin-content,#login-overlay) .theme-author,
 body:has(#admin-content,#login-overlay) .theme-new-tree{opacity:1;color:var(--nn-fg-2)}
@@ -285,14 +293,14 @@ body:has(#admin-content,#login-overlay) .sort-switch:focus-visible{outline-color
 body:has(#admin-content,#login-overlay) .theme-grid{gap:12px}
 body:has(#admin-content,#login-overlay) .theme-card{background:var(--nn-card);border-color:var(--nn-border);border-radius:var(--nn-radius);box-shadow:none}
 body:has(#admin-content,#login-overlay) .theme-card:hover{background:var(--nn-card);border-color:var(--nn-border-strong)}
-body:has(#admin-content,#login-overlay) .theme-card.active{border-color:var(--nn-fg-2);box-shadow:0 0 0 1px var(--nn-fg-2)}
+body:has(#admin-content,#login-overlay) .theme-card.active{border-color:var(--nn-accent);box-shadow:0 0 0 1px var(--nn-accent)}
 body:has(#admin-content,#login-overlay) .theme-cover-wrap{background:var(--nn-muted);border-bottom-color:var(--nn-border)}
 body:has(#admin-content,#login-overlay) .theme-active-badge{background:var(--nn-card);background:color-mix(in srgb,var(--nn-card) 88%,transparent);color:var(--nn-fg);border:1px solid var(--nn-border);border-radius:999px;backdrop-filter:blur(6px)}
 body:has(#admin-content,#login-overlay) .theme-info{padding:10px 12px}
 body:has(#admin-content,#login-overlay) .theme-version{background:var(--nn-muted);border-radius:999px}
 body:has(#admin-content,#login-overlay) .theme-tag{background:transparent;border-color:var(--nn-border);border-radius:999px;font-family:inherit;font-size:10.5px}
 body:has(#admin-content,#login-overlay) .version-select{background:var(--input-bg);border-color:var(--input-border);border-radius:var(--nn-radius-sm)}
-body:has(#admin-content,#login-overlay) .version-select:focus{border-color:var(--nn-fg-2);box-shadow:0 0 0 3px var(--nn-ring)}
+body:has(#admin-content,#login-overlay) .version-select:focus{border-color:var(--nn-accent);box-shadow:0 0 0 3px var(--nn-ring)}
 body:has(#admin-content,#login-overlay) .theme-version-info{background:var(--nn-muted);border-radius:6px}
 body:has(#admin-content,#login-overlay) .changelog-label{color:var(--nn-fg)}
 body:has(#admin-content,#login-overlay) .theme-card-new{border-style:dashed;box-shadow:none}
@@ -338,7 +346,7 @@ body:has(#admin-content,#login-overlay) .help-tooltip.is-open .help-tooltip-trig
 body:has(#admin-content,#login-overlay) .help-tooltip-trigger:focus-visible{outline:2px solid var(--nn-focus);outline-offset:2px}
 body:has(#admin-content,#login-overlay) .help-tooltip-panel{background:var(--nn-card);border-color:var(--nn-border-strong);border-radius:var(--nn-radius-sm);box-shadow:var(--nn-pop);font-size:12px}
 body:has(#admin-content,#login-overlay) .help-tooltip-panel::before{background:var(--nn-card);border-color:var(--nn-border-strong)}
-body:has(#admin-content,#login-overlay) .help-tooltip-link{color:var(--nn-fg)}
+body:has(#admin-content,#login-overlay) .help-tooltip-link{color:var(--nn-accent)}
 
 /* ===== 15. 页脚（Not Nezha 无框底栏：仅顶部 1px 淡分隔线） ===== */
 body:has(#admin-content,#login-overlay) .footer{
@@ -358,11 +366,11 @@ body:has(#admin-content,#login-overlay) .login-overlay .footer{margin-bottom:aut
 body:has(#admin-content,#login-overlay) .login-icon{filter:grayscale(1);opacity:.85}
 body:has(#admin-content,#login-overlay) .login-label{color:var(--nn-fg);font-weight:500;text-transform:none;letter-spacing:0}
 body:has(#admin-content,#login-overlay) .login-input{background:var(--input-bg);border-color:var(--input-border);border-radius:var(--nn-radius-sm);color:var(--nn-fg)}
-body:has(#admin-content,#login-overlay) .login-input:focus{outline:none;border-color:var(--nn-fg-2);box-shadow:0 0 0 3px var(--nn-ring)}
+body:has(#admin-content,#login-overlay) .login-input:focus{outline:none;border-color:var(--nn-accent);box-shadow:0 0 0 3px var(--nn-ring)}
 body:has(#admin-content,#login-overlay) .login-error{border-radius:var(--nn-radius-sm);background:rgba(248,113,113,.08);background:color-mix(in srgb,var(--accent-red) 8%,transparent);border-color:rgba(248,113,113,.3);border-color:color-mix(in srgb,var(--accent-red) 30%,transparent);color:var(--accent-red)}
 body:has(#admin-content,#login-overlay) .login-btn{background:var(--nn-primary);color:var(--nn-primary-fg);border:1px solid var(--nn-primary);border-radius:var(--nn-radius-sm);font-weight:500;text-transform:none;letter-spacing:0;box-shadow:none}
 body:has(#admin-content,#login-overlay) .login-btn:disabled{opacity:.5;cursor:not-allowed}
-body:has(#admin-content,#login-overlay) .login-btn:hover:not(:disabled){background:var(--nn-primary);background:color-mix(in srgb,var(--nn-primary) 90%,var(--nn-bg))}
+body:has(#admin-content,#login-overlay) .login-btn:hover:not(:disabled){background:var(--nn-primary-hover);border-color:var(--nn-primary-hover)}
 body:has(#admin-content,#login-overlay) .login-btn.passkey-login-btn{background:transparent;color:var(--nn-fg);border-color:var(--nn-border-strong)}
 body:has(#admin-content,#login-overlay) .login-btn.passkey-login-btn:hover:not(:disabled){background:var(--nn-muted)}
 
@@ -380,7 +388,8 @@ body:has(#admin-content,#login-overlay) .admin-link-header:focus-visible,body:ha
   body:has(#admin-content,#login-overlay) .terminal-header{padding:2px 0;margin-bottom:14px}
   body:has(#admin-content,#login-overlay) .terminal-title{font-size:15px}
   body:has(#admin-content,#login-overlay) .stats-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-  body:has(#admin-content,#login-overlay) .settings-grid{grid-template-columns:minmax(0,1fr)}
+  body:has(#admin-content,#login-overlay) .settings-grid{grid-template-columns:minmax(0,1fr);gap:14px}
+  body:has(#admin-content,#login-overlay) .settings-section{padding:14px 16px}
   body:has(#admin-content,#login-overlay) .stat-card{padding:10px 12px}
   body:has(#admin-content,#login-overlay) .tabs{justify-content:flex-start}
   body:has(#admin-content,#login-overlay) .btn{padding:6px 8px;font-size:11.5px}
