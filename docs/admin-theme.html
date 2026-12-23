@@ -28,8 +28,8 @@ body.light:has(#admin-content,#login-overlay){
   --nn-primary:#171717;--nn-primary-fg:#fafafa;--nn-ring:rgba(115,115,115,.28);--nn-focus:#737373;
   --nn-pop:0 16px 48px -12px rgba(0,0,0,.16);
   --nn-dot-total:#5b9bd5;--nn-dot-online:#10b981;--nn-dot-offline:#dc2626;
-  --accent-green:#059669!important;--accent-blue:#2563eb!important;--accent-purple:#7c3aed!important;--accent-pink:#db2777!important;
-  --accent-yellow:#d97706!important;--accent-red:#dc2626!important;--accent-cyan:#0d9488!important;--load-mid-color:var(--accent-yellow)!important;
+  --accent-green:#047857!important;--accent-blue:#2563eb!important;--accent-purple:#7c3aed!important;--accent-pink:#db2777!important;
+  --accent-yellow:#92400e!important;--accent-red:#b91c1c!important;--accent-cyan:#0d9488!important;--load-mid-color:var(--accent-yellow)!important;
   --input-bg:#ffffff!important;--input-border:#e5e5e5!important;
   --color-inherit:#fafafa!important;--color-active:#0a0a0a!important;
   color-scheme:light;
@@ -41,7 +41,14 @@ html:has(body.light):has(#admin-content,#login-overlay){background-color:#ffffff
 body:has(#admin-content,#login-overlay)::before,body:has(#admin-content,#login-overlay)::after{display:none!important}
 body:has(#admin-content,#login-overlay) .mikus-global-sakura{display:none!important}
 body:has(#admin-content,#login-overlay) .panel-title,body:has(#admin-content,#login-overlay) .stat-main-value{text-shadow:none}
-body:has(#admin-content,#login-overlay) *{scrollbar-width:thin;scrollbar-color:var(--nn-border-strong) transparent}
+html:has(#admin-content,#login-overlay){--nn-scrollbar-track:#0a0a0a;--nn-scrollbar-thumb:rgba(255,255,255,.2);--nn-scrollbar-thumb-hover:rgba(255,255,255,.32);scrollbar-width:thin;scrollbar-color:var(--nn-scrollbar-thumb) var(--nn-scrollbar-track)}
+html:has(body.light):has(#admin-content,#login-overlay){--nn-scrollbar-track:#ffffff;--nn-scrollbar-thumb:#d4d4d4;--nn-scrollbar-thumb-hover:#a3a3a3;scrollbar-width:thin;scrollbar-color:var(--nn-scrollbar-thumb) var(--nn-scrollbar-track)}
+body:has(#admin-content,#login-overlay){scrollbar-width:thin;scrollbar-color:var(--nn-scrollbar-thumb) transparent}
+html:has(#admin-content,#login-overlay)::-webkit-scrollbar{width:8px;height:8px}
+html:has(#admin-content,#login-overlay)::-webkit-scrollbar-track{background:var(--nn-scrollbar-track)}
+html:has(#admin-content,#login-overlay)::-webkit-scrollbar-thumb{background:var(--nn-scrollbar-thumb);border-radius:4px}
+html:has(#admin-content,#login-overlay)::-webkit-scrollbar-thumb:hover{background:var(--nn-scrollbar-thumb-hover)}
+body:has(#admin-content,#login-overlay) .table-wrapper,body:has(#admin-content,#login-overlay) .modal-dialog,body:has(#admin-content,#login-overlay) .form-textarea,body:has(#admin-content,#login-overlay) .resource-alert-server-menu,body:has(#admin-content,#login-overlay) .login-overlay,body:has(#admin-content,#login-overlay) .help-tooltip-panel{scrollbar-width:thin}
 
 /* ===== 2. 页面画布与去套娃容器（overflow-x:clip 保住 sticky） ===== */
 body:has(#admin-content,#login-overlay) .admin-container{max-width:1400px;padding:20px 24px}
@@ -53,7 +60,7 @@ body:has(#admin-content,#login-overlay) .panel-header{margin-bottom:12px;gap:10p
 body:has(#admin-content,#login-overlay) .panel-title{font-size:14px;font-weight:600;letter-spacing:-.01em;color:var(--nn-fg)}
 body:has(#admin-content,#login-overlay) .panel-title .prompt{display:none}
 body:has(#admin-content,#login-overlay) .header-actions{margin-left:auto;flex-wrap:wrap;gap:8px;min-width:0}
-body:has(#admin-content,#login-overlay) .admin-loading-overlay{background:color-mix(in srgb,var(--nn-bg) 72%,transparent);backdrop-filter:blur(4px)}
+body:has(#admin-content,#login-overlay) .admin-loading-overlay{background:var(--nn-card);background:color-mix(in srgb,var(--nn-bg) 72%,transparent);backdrop-filter:blur(4px)}
 body:has(#admin-content,#login-overlay) .loading-text{color:var(--nn-fg-2)}
 
 /* ===== 3. 顶栏（Not Nezha 无框极简顶栏，左标题 ↔ 右控件） ===== */
@@ -134,13 +141,13 @@ body:has(#admin-content,#login-overlay) .btn-lg{padding:8px 16px}
 body:has(#admin-content,#login-overlay) .btn-icon{padding:4px 7px;min-width:30px;border-color:transparent;background:transparent}
 body:has(#admin-content,#login-overlay) .btn-icon:hover:not(:disabled){background:var(--nn-muted);border-color:var(--nn-border)}
 body:has(#admin-content,#login-overlay) .btn-primary{background:var(--nn-primary);border-color:var(--nn-primary);color:var(--nn-primary-fg)}
-body:has(#admin-content,#login-overlay) .btn-primary:hover:not(:disabled){background:color-mix(in srgb,var(--nn-primary) 90%,var(--nn-bg));border-color:var(--nn-primary)}
-body:has(#admin-content,#login-overlay) .btn-green:hover:not(:disabled){color:var(--accent-green);border-color:color-mix(in srgb,var(--accent-green) 35%,transparent)}
-body:has(#admin-content,#login-overlay) .btn-blue:hover:not(:disabled){color:var(--accent-blue);border-color:color-mix(in srgb,var(--accent-blue) 35%,transparent)}
-body:has(#admin-content,#login-overlay) .btn-red{color:var(--accent-red);border-color:color-mix(in srgb,var(--accent-red) 30%,transparent)}
+body:has(#admin-content,#login-overlay) .btn-primary:hover:not(:disabled){background:var(--nn-primary);background:color-mix(in srgb,var(--nn-primary) 90%,var(--nn-bg));border-color:var(--nn-primary)}
+body:has(#admin-content,#login-overlay) .btn-green:hover:not(:disabled){color:var(--accent-green);border-color:rgba(52,211,153,.35);border-color:color-mix(in srgb,var(--accent-green) 35%,transparent)}
+body:has(#admin-content,#login-overlay) .btn-blue:hover:not(:disabled){color:var(--accent-blue);border-color:rgba(96,165,250,.35);border-color:color-mix(in srgb,var(--accent-blue) 35%,transparent)}
+body:has(#admin-content,#login-overlay) .btn-red{color:var(--accent-red);border-color:rgba(248,113,113,.3);border-color:color-mix(in srgb,var(--accent-red) 30%,transparent)}
 body:has(#admin-content,#login-overlay) .btn-icon.btn-red{border-color:transparent}
-body:has(#admin-content,#login-overlay) .btn-red:hover:not(:disabled){background:color-mix(in srgb,var(--accent-red) 8%,var(--nn-card));color:var(--accent-red)}
-body:has(#admin-content,#login-overlay) .btn-icon.btn-red:hover:not(:disabled){background:color-mix(in srgb,var(--accent-red) 10%,transparent);border-color:color-mix(in srgb,var(--accent-red) 30%,transparent)}
+body:has(#admin-content,#login-overlay) .btn-red:hover:not(:disabled){background:var(--nn-muted);background:color-mix(in srgb,var(--accent-red) 8%,var(--nn-card));color:var(--accent-red)}
+body:has(#admin-content,#login-overlay) .btn-icon.btn-red:hover:not(:disabled){background:rgba(248,113,113,.1);background:color-mix(in srgb,var(--accent-red) 10%,transparent);border-color:rgba(248,113,113,.3);border-color:color-mix(in srgb,var(--accent-red) 30%,transparent)}
 
 /* ===== 7. 工具栏 / 批量操作（左右分离） / 提示条 ===== */
 body:has(#admin-content,#login-overlay) .alert{border-radius:var(--nn-radius-sm);padding:8px 12px;margin-bottom:12px}
@@ -155,7 +162,7 @@ body:has(#admin-content,#login-overlay) .batch-actions{flex-wrap:wrap;gap:8px;ma
   body:has(#admin-content,#login-overlay) .batch-actions>.btn:last-child{margin-left:auto}
 }
 body:has(#admin-content,#login-overlay) .toolbar-select-clear{border-radius:6px}
-body:has(#admin-content,#login-overlay) .toolbar-select-clear:hover{background:color-mix(in srgb,var(--accent-red) 14%,transparent);color:var(--accent-red)}
+body:has(#admin-content,#login-overlay) .toolbar-select-clear:hover{background:rgba(248,113,113,.14);background:color-mix(in srgb,var(--accent-red) 14%,transparent);color:var(--accent-red)}
 
 /* ===== 8. 表单（不写 padding → 图标/清空/密码位原样保留） ===== */
 body:has(#admin-content,#login-overlay) .form-input,body:has(#admin-content,#login-overlay) .form-select,body:has(#admin-content,#login-overlay) .form-textarea,
@@ -167,8 +174,9 @@ body:has(#admin-content,#login-overlay) select option{background:var(--nn-card);
 body:has(#admin-content,#login-overlay) .form-input:focus,body:has(#admin-content,#login-overlay) .form-select:focus,body:has(#admin-content,#login-overlay) .form-textarea:focus,
 body:has(#admin-content,#login-overlay) .toolbar-input:focus,body:has(#admin-content,#login-overlay) .toolbar-select:focus{border-color:var(--nn-fg-2);box-shadow:0 0 0 3px var(--nn-ring)}
 body:has(#admin-content,#login-overlay) .form-input.input-invalid,body:has(#admin-content,#login-overlay) .form-select.input-invalid,body:has(#admin-content,#login-overlay) .form-textarea.input-invalid{border-color:var(--accent-red)}
-body:has(#admin-content,#login-overlay) .form-input.input-invalid:focus,body:has(#admin-content,#login-overlay) .form-select.input-invalid:focus,body:has(#admin-content,#login-overlay) .form-textarea.input-invalid:focus{border-color:var(--accent-red);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent-red) 18%,transparent)}
+body:has(#admin-content,#login-overlay) .form-input.input-invalid:focus,body:has(#admin-content,#login-overlay) .form-select.input-invalid:focus,body:has(#admin-content,#login-overlay) .form-textarea.input-invalid:focus{border-color:var(--accent-red);box-shadow:0 0 0 3px rgba(248,113,113,.18);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent-red) 18%,transparent)}
 body:has(#admin-content,#login-overlay) .form-textarea{font-family:var(--nn-mono)}
+body:has(#admin-content,#login-overlay) .form-input:disabled,body:has(#admin-content,#login-overlay) .form-select:disabled,body:has(#admin-content,#login-overlay) .form-textarea:disabled{opacity:.55;cursor:not-allowed}
 body:has(#admin-content,#login-overlay) .form-label{font-weight:500;color:var(--nn-fg)}
 body:has(#admin-content,#login-overlay) .form-group{margin-bottom:12px}
 body:has(#admin-content,#login-overlay) .input-clear-btn{color:var(--accent-red);border-radius:50%}
@@ -185,7 +193,7 @@ body:has(#admin-content,#login-overlay) .terminal-table{font-size:12px;font-vari
 body:has(#admin-content,#login-overlay) .terminal-table th{background:var(--nn-elev);color:var(--nn-fg-2);font-size:11px;font-weight:500;letter-spacing:.02em;padding:8px;border-bottom-color:var(--nn-border)}
 body:has(#admin-content,#login-overlay) .terminal-table td{padding:7px 8px;border-bottom-color:var(--nn-border)}
 body:has(#admin-content,#login-overlay) .terminal-table tbody tr:last-child td{border-bottom:0}
-body:has(#admin-content,#login-overlay) .terminal-table tr:hover{background:color-mix(in srgb,var(--nn-muted) 55%,transparent)}
+body:has(#admin-content,#login-overlay) .terminal-table tr:hover{background:var(--nn-muted);background:color-mix(in srgb,var(--nn-muted) 55%,transparent)}
 body:has(#admin-content,#login-overlay) .drag-handle{color:var(--nn-fg-2)}
 body:has(#admin-content,#login-overlay) .drag-handle:hover{color:var(--nn-fg)}
 body:has(#admin-content,#login-overlay) .server-name-link{color:var(--nn-fg);font-weight:500}
@@ -204,8 +212,8 @@ body:has(#admin-content,#login-overlay) .terminal-table td>span.font-bold[style*
 body:has(#admin-content,#login-overlay) .terminal-table td>span.font-bold[style*="--accent-red"]{
   display:inline-flex;align-items:center;padding:1px 8px;border-radius:999px;
   font-size:10.5px;font-weight:500;letter-spacing:.02em;white-space:nowrap;
-  border:1px solid color-mix(in srgb,currentColor 30%,transparent);
-  background:color-mix(in srgb,currentColor 10%,transparent);
+  border:1px solid var(--nn-border);border:1px solid color-mix(in srgb,currentColor 30%,transparent);
+  background:var(--nn-muted);background:color-mix(in srgb,currentColor 10%,transparent);
 }
 body:has(#admin-content,#login-overlay) .empty-state{color:var(--nn-fg-2)}
 
@@ -218,7 +226,7 @@ body:has(#admin-content,#login-overlay) .section-title{color:var(--nn-fg);font-s
 body:has(#admin-content,#login-overlay) .section-title>span:first-child{display:none}
 body:has(#admin-content,#login-overlay) .section-subtitle{color:var(--nn-fg);font-weight:500;text-transform:none;letter-spacing:0}
 body:has(#admin-content,#login-overlay) .settings-save-bar{
-  background:color-mix(in srgb,var(--nn-card) 88%,transparent);
+  background:var(--nn-card);background:color-mix(in srgb,var(--nn-card) 88%,transparent);
   -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
   border-color:var(--nn-border);border-radius:var(--nn-radius);
   box-shadow:0 4px 20px -6px rgba(0,0,0,.18);
@@ -239,14 +247,14 @@ body:has(#admin-content,#login-overlay) .passkey-row>span{min-width:0;overflow-w
 body:has(#admin-content,#login-overlay) .passkey-hint{color:var(--nn-fg-2);opacity:1}
 
 /* ===== 11. 数据库 / 捐赠 / 提示框 ===== */
-body:has(#admin-content,#login-overlay) .danger-box{background:color-mix(in srgb,var(--accent-red) 7%,transparent);border-color:color-mix(in srgb,var(--accent-red) 28%,transparent);border-radius:var(--nn-radius-sm)}
+body:has(#admin-content,#login-overlay) .danger-box{background:rgba(248,113,113,.07);background:color-mix(in srgb,var(--accent-red) 7%,transparent);border-color:rgba(248,113,113,.28);border-color:color-mix(in srgb,var(--accent-red) 28%,transparent);border-radius:var(--nn-radius-sm)}
 body:has(#admin-content,#login-overlay) .warning-box{background:var(--nn-muted);border-color:var(--nn-border);border-radius:var(--nn-radius-sm)}
 body:has(#admin-content,#login-overlay) .warning-box:has([style*="--accent-green"]),
-body:has(#admin-content,#login-overlay) .success-box{background:color-mix(in srgb,var(--accent-green) 8%,transparent);border:1px solid color-mix(in srgb,var(--accent-green) 30%,transparent);border-radius:var(--nn-radius-sm)}
+body:has(#admin-content,#login-overlay) .success-box{background:rgba(52,211,153,.08);background:color-mix(in srgb,var(--accent-green) 8%,transparent);border:1px solid rgba(52,211,153,.3);border:1px solid color-mix(in srgb,var(--accent-green) 30%,transparent);border-radius:var(--nn-radius-sm)}
 body:has(#admin-content,#login-overlay) .success-box{padding:10px 12px}
 body:has(#admin-content,#login-overlay) .danger-label{color:var(--accent-red);font-weight:600}
-body:has(#admin-content,#login-overlay) .highlight-box{background:color-mix(in srgb,var(--accent-yellow) 7%,transparent);border-color:color-mix(in srgb,var(--accent-yellow) 28%,transparent)!important;border-radius:var(--nn-radius-sm)}
-body.light:has(#admin-content,#login-overlay) .highlight-box{background:color-mix(in srgb,var(--accent-yellow) 8%,#fff);border-color:color-mix(in srgb,var(--accent-yellow) 30%,transparent)!important}
+body:has(#admin-content,#login-overlay) .highlight-box{background:rgba(251,191,36,.07);background:color-mix(in srgb,var(--accent-yellow) 7%,transparent);border-color:rgba(251,191,36,.28)!important;border-color:color-mix(in srgb,var(--accent-yellow) 28%,transparent)!important;border-radius:var(--nn-radius-sm)}
+body.light:has(#admin-content,#login-overlay) .highlight-box{background:rgba(251,191,36,.08);background:color-mix(in srgb,var(--accent-yellow) 8%,#fff);border-color:rgba(251,191,36,.3)!important;border-color:color-mix(in srgb,var(--accent-yellow) 30%,transparent)!important}
 body:has(#admin-content,#login-overlay) .donation-qr-card{background:var(--nn-elev);border-color:var(--nn-border);border-radius:var(--nn-radius)}
 body:has(#admin-content,#login-overlay) .donation-qr{border-radius:var(--nn-radius-sm)}
 body:has(#admin-content,#login-overlay) .donation-token{color:var(--nn-fg)}
@@ -260,7 +268,7 @@ body:has(#admin-content,#login-overlay) .theme-custom{background:var(--nn-card);
   body:has(#admin-content,#login-overlay) .theme-list-controls .theme-search{margin-left:auto}
 }
 body:has(#admin-content,#login-overlay) .theme-current-thumb{border-radius:6px;background:var(--nn-muted)}
-body:has(#admin-content,#login-overlay) .theme-inuse-badge{border-color:color-mix(in srgb,var(--accent-green) 35%,transparent);background:color-mix(in srgb,var(--accent-green) 10%,transparent);font-weight:500}
+body:has(#admin-content,#login-overlay) .theme-inuse-badge{border-color:rgba(52,211,153,.35);border-color:color-mix(in srgb,var(--accent-green) 35%,transparent);background:rgba(52,211,153,.1);background:color-mix(in srgb,var(--accent-green) 10%,transparent);font-weight:500}
 body:has(#admin-content,#login-overlay) .theme-current-source-link{color:var(--nn-fg);text-decoration:underline;text-underline-offset:3px}
 body:has(#admin-content,#login-overlay) .theme-current-commit,body:has(#admin-content,#login-overlay) .theme-version,body:has(#admin-content,#login-overlay) .theme-new-tree,
 body:has(#admin-content,#login-overlay) .theme-list-count,body:has(#admin-content,#login-overlay) .version-select{font-family:var(--nn-mono)}
@@ -274,7 +282,7 @@ body:has(#admin-content,#login-overlay) .theme-card{background:var(--nn-card);bo
 body:has(#admin-content,#login-overlay) .theme-card:hover{background:var(--nn-card);border-color:var(--nn-border-strong)}
 body:has(#admin-content,#login-overlay) .theme-card.active{border-color:var(--nn-fg-2);box-shadow:0 0 0 1px var(--nn-fg-2)}
 body:has(#admin-content,#login-overlay) .theme-cover-wrap{background:var(--nn-muted);border-bottom-color:var(--nn-border)}
-body:has(#admin-content,#login-overlay) .theme-active-badge{background:color-mix(in srgb,var(--nn-card) 88%,transparent);color:var(--nn-fg);border:1px solid var(--nn-border);border-radius:999px;backdrop-filter:blur(6px)}
+body:has(#admin-content,#login-overlay) .theme-active-badge{background:var(--nn-card);background:color-mix(in srgb,var(--nn-card) 88%,transparent);color:var(--nn-fg);border:1px solid var(--nn-border);border-radius:999px;backdrop-filter:blur(6px)}
 body:has(#admin-content,#login-overlay) .theme-info{padding:10px 12px}
 body:has(#admin-content,#login-overlay) .theme-version{background:var(--nn-muted);border-radius:999px}
 body:has(#admin-content,#login-overlay) .theme-tag{background:transparent;border-color:var(--nn-border);border-radius:999px;font-family:inherit;font-size:10.5px}
@@ -300,18 +308,17 @@ body:has(#admin-content,#login-overlay) .modal-footer{border-top-color:var(--nn-
 body:has(#admin-content,#login-overlay) .modal-title{color:var(--nn-fg);font-size:15px;font-weight:600;letter-spacing:-.01em;text-transform:none;min-width:0;overflow-wrap:anywhere}
 body:has(#admin-content,#login-overlay) .modal-close{border-radius:var(--nn-radius-sm);color:var(--nn-fg-2);flex-shrink:0}
 body:has(#admin-content,#login-overlay) .modal-close:hover{background:var(--nn-muted);color:var(--nn-fg)}
-/* 命令框：只改外观，绝不改 display（.cmd-output-wrapper 基础为 none） */
-body:has(#admin-content,#login-overlay) .cmd-output-wrapper,body:has(#admin-content,#login-overlay) .cmd-input-wrapper{background:var(--nn-muted);border-color:var(--nn-border);border-radius:var(--nn-radius-sm)}
+/* 命令框：只改外观，绝不改 display（上游 .cmd-output-wrapper 恒为 display:none，此处仅保留可见的 .cmd-input-wrapper） */
+body:has(#admin-content,#login-overlay) .cmd-input-wrapper{background:var(--nn-muted);border-color:var(--nn-border);border-radius:var(--nn-radius-sm)}
 body:has(#admin-content,#login-overlay) .cmd-prompt{color:var(--nn-fg-2);font-family:var(--nn-mono);font-weight:500}
-body:has(#admin-content,#login-overlay) .cmd-output,body:has(#admin-content,#login-overlay) .cmd-input{font-family:var(--nn-mono);color:var(--nn-fg)}
-body:has(#admin-content,#login-overlay) .cmd-output-wrapper.copied,body:has(#admin-content,#login-overlay) .cmd-input-wrapper.copied{border-color:color-mix(in srgb,var(--accent-green) 50%,transparent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent-green) 15%,transparent)}
-body:has(#admin-content,#login-overlay) .cmd-output-wrapper.copied .cmd-prompt,body:has(#admin-content,#login-overlay) .cmd-output-wrapper.copied .cmd-output,
+body:has(#admin-content,#login-overlay) .cmd-input{font-family:var(--nn-mono);color:var(--nn-fg)}
+body:has(#admin-content,#login-overlay) .cmd-input-wrapper.copied{border-color:rgba(52,211,153,.5);border-color:color-mix(in srgb,var(--accent-green) 50%,transparent);box-shadow:0 0 0 3px rgba(52,211,153,.15);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent-green) 15%,transparent)}
 body:has(#admin-content,#login-overlay) .cmd-input-wrapper.copied .cmd-prompt,body:has(#admin-content,#login-overlay) .cmd-input-wrapper.copied .cmd-input{color:var(--accent-green)}
 body:has(#admin-content,#login-overlay) .config-list{border-color:var(--nn-border);border-radius:var(--nn-radius-sm);background:var(--nn-border)}
 body:has(#admin-content,#login-overlay) .config-row{background:var(--nn-elev)}
 body:has(#admin-content,#login-overlay) .config-badge{border-radius:999px;text-transform:none;letter-spacing:0;font-weight:500}
-body:has(#admin-content,#login-overlay) .config-badge.is-enabled{border-color:color-mix(in srgb,var(--accent-green) 30%,transparent);background:color-mix(in srgb,var(--accent-green) 10%,transparent);color:var(--accent-green)}
-body:has(#admin-content,#login-overlay) .config-badge.is-disabled{border-color:color-mix(in srgb,var(--accent-red) 30%,transparent);background:color-mix(in srgb,var(--accent-red) 10%,transparent);color:var(--accent-red)}
+body:has(#admin-content,#login-overlay) .config-badge.is-enabled{border-color:rgba(52,211,153,.3);border-color:color-mix(in srgb,var(--accent-green) 30%,transparent);background:rgba(52,211,153,.1);background:color-mix(in srgb,var(--accent-green) 10%,transparent);color:var(--accent-green)}
+body:has(#admin-content,#login-overlay) .config-badge.is-disabled{border-color:rgba(248,113,113,.3);border-color:color-mix(in srgb,var(--accent-red) 30%,transparent);background:rgba(248,113,113,.1);background:color-mix(in srgb,var(--accent-red) 10%,transparent);color:var(--accent-red)}
 body:has(#admin-content,#login-overlay) .config-list>:last-child:nth-child(odd){grid-column:1/-1}
 body:has(#admin-content,#login-overlay) .quota-section{background:var(--nn-elev);border-color:var(--nn-border);border-radius:var(--nn-radius-sm);box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none;padding:12px}
 body:has(#admin-content,#login-overlay) .quota-section-title{color:var(--nn-fg);font-size:13px}
@@ -323,6 +330,7 @@ body:has(#admin-content,#login-overlay) .batch-edit-section{background:var(--nn-
 body:has(#admin-content,#login-overlay) .help-tooltip-trigger{background:transparent;border-color:var(--nn-border-strong);color:var(--nn-fg-2);font-weight:600}
 body:has(#admin-content,#login-overlay) .help-tooltip-trigger:hover,body:has(#admin-content,#login-overlay) .help-tooltip-trigger:focus-visible,
 body:has(#admin-content,#login-overlay) .help-tooltip.is-open .help-tooltip-trigger{background:var(--nn-muted);border-color:var(--nn-border-strong);color:var(--nn-fg);transform:none}
+body:has(#admin-content,#login-overlay) .help-tooltip-trigger:focus-visible{outline:2px solid var(--nn-focus);outline-offset:2px}
 body:has(#admin-content,#login-overlay) .help-tooltip-panel{background:var(--nn-card);border-color:var(--nn-border-strong);border-radius:var(--nn-radius-sm);box-shadow:var(--nn-pop);font-size:12px}
 body:has(#admin-content,#login-overlay) .help-tooltip-panel::before{background:var(--nn-card);border-color:var(--nn-border-strong)}
 body:has(#admin-content,#login-overlay) .help-tooltip-link{color:var(--nn-fg)}
@@ -340,16 +348,16 @@ body:has(#admin-content,#login-overlay) .login-overlay .footer{border-top:0;marg
 
 /* ===== 16. 登录页 ===== */
 body:has(#admin-content,#login-overlay) .login-overlay{background:var(--nn-bg);justify-content:flex-start;overflow-y:auto;padding:16px 12px}
-body:has(#admin-content,#login-overlay) .login-container{background:var(--nn-card);border:1px solid var(--nn-border);border-radius:var(--nn-radius);box-shadow:var(--nn-pop);-webkit-backdrop-filter:none;backdrop-filter:none;margin-top:auto}
+body:has(#admin-content,#login-overlay) .login-container{width:100%;max-width:368px;background:var(--nn-card);border:1px solid var(--nn-border);border-radius:var(--nn-radius);box-shadow:var(--nn-pop);-webkit-backdrop-filter:none;backdrop-filter:none;margin-top:auto}
 body:has(#admin-content,#login-overlay) .login-overlay .footer{margin-bottom:auto}
 body:has(#admin-content,#login-overlay) .login-icon{filter:grayscale(1);opacity:.85}
 body:has(#admin-content,#login-overlay) .login-label{color:var(--nn-fg);font-weight:500;text-transform:none;letter-spacing:0}
 body:has(#admin-content,#login-overlay) .login-input{background:var(--input-bg);border-color:var(--input-border);border-radius:var(--nn-radius-sm);color:var(--nn-fg)}
 body:has(#admin-content,#login-overlay) .login-input:focus{outline:none;border-color:var(--nn-fg-2);box-shadow:0 0 0 3px var(--nn-ring)}
-body:has(#admin-content,#login-overlay) .login-error{border-radius:var(--nn-radius-sm);background:color-mix(in srgb,var(--accent-red) 8%,transparent);border-color:color-mix(in srgb,var(--accent-red) 30%,transparent);color:var(--accent-red)}
+body:has(#admin-content,#login-overlay) .login-error{border-radius:var(--nn-radius-sm);background:rgba(248,113,113,.08);background:color-mix(in srgb,var(--accent-red) 8%,transparent);border-color:rgba(248,113,113,.3);border-color:color-mix(in srgb,var(--accent-red) 30%,transparent);color:var(--accent-red)}
 body:has(#admin-content,#login-overlay) .login-btn{background:var(--nn-primary);color:var(--nn-primary-fg);border:1px solid var(--nn-primary);border-radius:var(--nn-radius-sm);font-weight:500;text-transform:none;letter-spacing:0;box-shadow:none}
 body:has(#admin-content,#login-overlay) .login-btn:disabled{opacity:.5;cursor:not-allowed}
-body:has(#admin-content,#login-overlay) .login-btn:hover:not(:disabled){background:color-mix(in srgb,var(--nn-primary) 90%,var(--nn-bg))}
+body:has(#admin-content,#login-overlay) .login-btn:hover:not(:disabled){background:var(--nn-primary);background:color-mix(in srgb,var(--nn-primary) 90%,var(--nn-bg))}
 body:has(#admin-content,#login-overlay) .login-btn.passkey-login-btn{background:transparent;color:var(--nn-fg);border-color:var(--nn-border-strong)}
 body:has(#admin-content,#login-overlay) .login-btn.passkey-login-btn:hover:not(:disabled){background:var(--nn-muted)}
 
@@ -359,6 +367,9 @@ body:has(#admin-content,#login-overlay) .admin-link-header:focus-visible,body:ha
 @media (prefers-reduced-motion:reduce){body:has(#admin-content,#login-overlay) *{transition:none!important;animation:none!important}}
 
 /* ===== 18. 响应式（与官方 768 / scoped 720 对齐，只补官方缺口） ===== */
+@media (min-width:769px) and (max-width:1024px){
+  body:has(#admin-content,#login-overlay) .settings-grid{grid-template-columns:minmax(0,1fr)}
+}
 @media (max-width:768px){
   body:has(#admin-content,#login-overlay) .admin-container{padding:12px 14px}
   body:has(#admin-content,#login-overlay) .terminal-header{padding:2px 0;margin-bottom:14px}
@@ -391,6 +402,10 @@ body:has(#admin-content,#login-overlay) .admin-link-header:focus-visible,body:ha
   body:has(#admin-content,#login-overlay) .modal-dialog{padding:16px;max-width:calc(100vw - 16px)}
   body:has(#admin-content,#login-overlay) .modal-dialog .form-row:not(.mobile-two-row){flex-direction:column;gap:0}
   body:has(#admin-content,#login-overlay) .modal-footer{flex-wrap:wrap}
-  body:has(#admin-content,#login-overlay) .login-container{padding:24px 20px}
+  body:has(#admin-content,#login-overlay) .login-container{padding:24px 16px}
+  body:has(#admin-content,#login-overlay) .toolbar-select-wrapper:has(.toolbar-custom-input){flex:1 1 100%;flex-wrap:wrap;width:100%}
+  body:has(#admin-content,#login-overlay) .toolbar-select-wrapper:has(.toolbar-custom-input) .toolbar-select:not(.toolbar-custom-input){flex:1 1 100%;width:100%;min-width:0}
+  body:has(#admin-content,#login-overlay) .toolbar-select-wrapper:has(.toolbar-custom-input) .toolbar-custom-input{flex:1 1 100%;width:100%;min-width:0}
+  body:has(#admin-content,#login-overlay) .toolbar-select-wrapper:has(.toolbar-custom-input) .toolbar-select-clear{top:auto;right:8px;bottom:8px;transform:none}
 }
 </style>
